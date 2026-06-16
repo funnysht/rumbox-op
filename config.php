@@ -13,7 +13,7 @@ define('HISTORY_FILE', 'data/history.json');
 $WORKSHOPS_DB = [
     1 => [
         'name' => 'Участок сборки',
-        'db'   => 'data/sklad.json' // База по умолчанию или общая
+        'db'   => 'data/assembly.json'
     ],
     2 => [
         'name' => 'Склад комплектующих',

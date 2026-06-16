@@ -1,0 +1,631 @@
+=== FILE: ./config.php ===
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// ОПРЕДЕЛЕНИЕ ПУТЕЙ К ФАЙЛАМ ДАННЫХ
+// Используем __DIR__, чтобы пути корректно разрешались и в корневом index.php, 
+// и при подключении компонентов из папки components/ внутри WSL.
+define('USERS_FILE', 'data/users.json');
+define('HISTORY_FILE', 'data/history.json');
+
+// ГЛОБАЛЬНАЯ КОНФИГУРАЦИЯ ЦЕХОВ И ИХ БАЗ ДАННЫХ
+$WORKSHOPS_DB = [
+    1 => [
+        'name' => 'Участок сборки',
+        'db'   => 'data/sklad.json' // База по умолчанию или общая
+    ],
+    2 => [
+        'name' => 'Склад комплектующих',
+        'db'   => 'data/sklad.json'
+    ],
+    3 => [
+        'name' => 'Лазерная резка',
+        'db'   => 'data/laser.json'
+    ],
+    4 => [
+        'name' => 'УФ печать',
+        'db'   => 'data/uv.json'
+    ],
+    5 => [
+        'name' => '3D печать',
+        'db'   => 'data/3d_print.json'
+    ]
+];
+
+/**
+ * Безопасная загрузка данных из JSON-файла с автоматическим определением абсолютного пути.
+ * * @param string $filename Относительный путь к файлу (например, 'data/users.json')
+ * @return array Массив с данными или пустой массив в случае неудачи
+ */
+function load_json($filename) {
+    // Автоматически строим абсолютный путь внутри файловой системы Ubuntu Linux
+    $path = __DIR__ . '/' . $filename;
+    
+    if (!file_exists($path)) {
+        // Если файла физически нет, пытаемся создать пустой JSON-массив, чтобы не было ошибок записи
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0777, true);
+        }
+        file_put_contents($path, json_encode([], JSON_UNESCAPED_UNICODE));
+        return [];
+    }
+    
+    $content = file_get_contents($path);
+    $data = json_decode($content, true);
+    
+    return is_array($data) ? $data : [];
+}
+
+/**
+ * Безопасное сохранение данных в JSON-файл с автоматическим определением абсолютного пути.
+ * * @param string $filename Относительный путь к файлу
+ * @param array $data Массив данных для сохранения
+ * @return bool|int Результат выполнения функции file_put_contents
+ */
+function save_json($filename, $data) {
+    $path = __DIR__ . '/' . $filename;
+    
+    $dir = dirname($path);
+    if (!is_dir($dir)) {
+        mkdir($dir, 0777, true);
+    }
+    
+    return file_put_contents($path, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+}
+
+
+=== FILE: ./components/assembly.php ===
+<div class="card">
+    <h3>Принять готовую продукцию (Сборка)</h3>
+    <form action="config.php" method="POST">
+        <input type="hidden" name="action" value="produce">
+        <label>Сколько Румбоксов полностью собрано?</label>
+        <input type="number" name="quantity" min="1" required>
+        <button type="submit" class="btn btn-success">Сдано на склад готовой продукции</button>
+    </form>
+</div>
+
+
+=== FILE: ./components/profile_settings.php ===
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$profile_error = '';
+$profile_success = '';
+
+// Вычисляем текущий ID цеха для корректного select
+$current_raw = $_SESSION['user']['current_workshop'] ?? 1;
+$current_ws_id = 1;
+if (is_numeric($current_raw)) {
+    $current_ws_id = (int)$current_raw;
+} else {
+    foreach ($WORKSHOPS_DB as $id => $info) {
+        if ($info['name'] === $current_raw) {
+            $current_ws_id = $id;
+            break;
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
+    $new_workshop = (int)($_POST['user_workshop'] ?? 1);
+    $new_avatar = trim($_POST['user_avatar'] ?? '👤');
+    $new_password = trim($_POST['user_password'] ?? '');
+    
+    if (array_key_exists($new_workshop, $WORKSHOPS_DB)) {
+        $users = load_json(USERS_FILE);
+        $user_id = $_SESSION['user']['id'];
+        $updated = false;
+        
+        foreach ($users as &$u) {
+            if ($u['id'] == $user_id) {
+                // Обновляем цех и аватар
+                $u['current_workshop'] = $new_workshop;
+                $u['avatar'] = $new_avatar;
+                
+                $_SESSION['user']['current_workshop'] = $new_workshop;
+                $_SESSION['user']['avatar'] = $new_avatar;
+                
+                // Если введен новый пароль — обновляем и его
+                if (!empty($new_password)) {
+                    $u['password'] = $new_password;
+                    $_SESSION['user']['password'] = $new_password;
+                }
+                
+                $updated = true;
+                break;
+            }
+        }
+        
+        if ($updated) {
+            save_json(USERS_FILE, $users);
+            $profile_success = "Профиль успешно обновлён!";
+            $current_ws_id = $new_workshop;
+        } else {
+            $profile_error = "Пользователь не найден в базе данных.";
+        }
+    } else {
+        $profile_error = "Выбран неверный цех.";
+    }
+}
+?>
+
+<div class="profile-settings-wrapper">
+    <h2>⚙️ Настройки профиля сотрудника</h2>
+    
+    <?php if (!empty($profile_error)): ?>
+        <div class="alert-card danger" style="padding:10px; margin-bottom:15px;"><?php echo htmlspecialchars($profile_error); ?></div>
+    <?php endif; ?>
+    <?php if (!empty($profile_success)): ?>
+        <div class="alert-card good" style="padding:10px; margin-bottom:15px;"><?php echo htmlspecialchars($profile_success); ?></div>
+    <?php endif; ?>
+
+    <div class="card">
+        <form method="POST" action="<?php echo htmlspecialchars($_SERVER['REQUEST_URI']); ?>">
+            <input type="hidden" name="update_profile" value="1">
+            
+            <label>Ваше имя:</label>
+            <input type="text" value="<?php echo htmlspecialchars($_SESSION['user']['name']); ?>" disabled style="opacity: 0.6; background-color: #252529;">
+            
+            <label for="user_workshop">Рабочий цех / Участок:</label>
+            <select name="user_workshop" id="user_workshop" required>
+                <?php foreach ($WORKSHOPS_DB as $id => $info): ?>
+                    <option value="<?php echo $id; ?>" <?php echo $current_ws_id === $id ? 'selected' : ''; ?>>
+                        <?php echo htmlspecialchars($info['name']); ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            
+            <label for="user_avatar">Выберите ваш аватар (эмоджи):</label>
+            <select name="user_avatar" id="user_avatar" required>
+                <?php 
+                $avatars = ['👤', '👨‍💻', '👩‍💻', '🦊', '🐻', '🐱', '🦁', '🦉', '🛠️', '🎨', '🚀', '⚡'];
+                $current_avatar = $_SESSION['user']['avatar'] ?? '👤';
+                foreach ($avatars as $av) {
+                    $selected = ($current_avatar === $av) ? 'selected' : '';
+                    echo "<option value=\"{$av}\" {$selected}>{$av}</option>";
+                }
+                ?>
+            </select>
+
+            <label for="user_password">Новый пароль (оставьте пустым, если не хотите менять):</label>
+            <input type="password" name="user_password" id="user_password" placeholder="Введите новый пароль...">
+            
+            <button type="submit" class="btn btn-success" style="width: 100%; margin-top: 15px;">Сохранить изменения</button>
+        </form>
+    </div>
+</div>
+
+
+=== FILE: ./components/laser.php ===
+<div class="card">
+    <h3>Отчет по лазерной резке</h3>
+    <p>Текущий запас картона: <strong><?php echo $storage['materials']['Картон (лист)']; ?> шт.</strong></p>
+    <form action="config.php" method="POST">
+        <input type="hidden" name="action" value="produce">
+        <label>Сколько комплектов коробок нарезано?</label>
+        <input type="number" name="quantity" min="1" required>
+        <button type="submit" class="btn">Подтвердить выпуск</button>
+    </form>
+</div>
+
+
+=== FILE: ./components/history.php ===
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$logs = load_json(HISTORY_FILE);
+// Сортируем логи: новые сверху
+usort($logs, function($a, $b) {
+    return strtotime($b['time'] ?? '') - strtotime($a['time'] ?? '');
+});
+?>
+<div class="history-wrapper">
+    <h2>📋 История операций (Логи)</h2>
+    <div class="mobile-table-scroll">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Время</th>
+                    <th>Сотрудник</th>
+                    <th>Цех / Участок</th>
+                    <th>Деталь / Операция</th>
+                    <th>Кол-во</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (!empty($logs)): ?>
+                    <?php foreach ($logs as $log): ?>
+                        <?php 
+                        // Безопасное определение названия цеха (число или старая строка)
+                        $ws_id = $log['workshop'] ?? '';
+                        if (is_numeric($ws_id)) {
+                            $ws_name = $WORKSHOPS_DB[(int)$ws_id]['name'] ?? "Цех #$ws_id";
+                        } else {
+                            $ws_name = !empty($ws_id) ? $ws_id : 'Не указан';
+                        }
+                        ?>
+                        <tr>
+                            <td class="log-time"><?php echo htmlspecialchars($log['time'] ?? ''); ?></td>
+                            <td><strong><?php echo htmlspecialchars($log['user'] ?? 'Система'); ?></strong></td>
+                            <td><span class="badge"><?php echo htmlspecialchars($ws_name); ?></span></td>
+                            <td><?php echo htmlspecialchars($log['item'] ?? ''); ?></td>
+                            <td class="log-qty" style="color: <?php echo (($log['qty'] ?? 0) < 0) ? 'var(--danger)' : 'var(--success)'; ?>;">
+                                <?php echo ($log['qty'] ?? 0) > 0 ? '+' . $log['qty'] : $log['qty']; ?> шт.
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <tr>
+                        <td colspan="5" style="text-align:center; color:var(--text-muted);">История операций пока пуста.</td>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+
+=== FILE: ./components/auth.php ===
+<?php
+// Так как этот файл инклудится в index.php, где config.php УЖЕ подключен,
+// дополнительные require_once здесь не требуются.
+
+$auth_error = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_user'])) {
+    $username = trim($_POST['username'] ?? '');
+    $password = trim($_POST['password'] ?? '');
+
+    if (!empty($username) && !empty($password)) {
+        $users = load_json(USERS_FILE);
+        $found = false;
+
+        foreach ($users as $u) {
+            // Прямое сравнение строк без mb_strtolower, чтобы не зависеть от модулей Ubuntu
+            if ($u['name'] === $username && (string)$u['password'] === (string)$password) {
+                $_SESSION['user'] = [
+                    'id'               => $u['id'],
+                    'name'             => $u['name'],
+                    'current_workshop' => (int)$u['current_workshop'],
+                    'avatar'           => $u['avatar'] ?? '👤'
+                ];
+                $found = true;
+                break;
+            }
+        }
+
+        if ($found) {
+            header("Location: index.php");
+            exit;
+        } else {
+            $auth_error = 'Неверное имя пользователя или пароль';
+        }
+    } else {
+        $auth_error = 'Заполните все поля';
+    }
+}
+?>
+
+<div class="auth-container" style="max-width: 400px; margin: 100px auto; padding: 20px;">
+    <div class="card">
+        <h2 style="text-align: center; margin-bottom: 20px;">🔑 Вход в систему</h2>
+        
+        <?php if (!empty($auth_error)): ?>
+            <div class="alert-card danger" style="padding: 10px; margin-bottom: 15px;">
+                <?php echo htmlspecialchars($auth_error); ?>
+            </div>
+        <?php endif; ?>
+
+        <form method="POST" action="index.php">
+            <input type="hidden" name="login_user" value="1">
+            
+            <label for="username">Имя сотрудника:</label>
+            <input type="text" name="username" id="username" required placeholder="Введите ваше имя..." style="width: 100%; margin-bottom: 15px; padding: 10px;">
+            
+            <label for="password">Пароль:</label>
+            <input type="password" name="password" id="password" required placeholder="Введите пароль..." style="width: 100%; margin-bottom: 20px; padding: 10px;">
+            
+            <button type="submit" class="btn btn-success" style="width: 100%; padding: 12px;">Войти в смену</button>
+        </form>
+    </div>
+</div>
+
+
+=== FILE: ./components/admin.php ===
+<?php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Какую базу сейчас редактируем?
+$current_db_id = isset($_GET['db']) ? (int)$_GET['db'] : 1;
+if (!array_key_exists($current_db_id, $WORKSHOPS_DB)) {
+    $current_db_id = 1;
+}
+
+$db_file = $WORKSHOPS_DB[$current_db_id]['db'];
+$db_items = load_json($db_file);
+
+$admin_error = '';
+$admin_success = '';
+
+// Обработка действий (Добавление, Изменение, Удаление)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_action'])) {
+    $action = $_POST['admin_action'];
+    
+    if ($action === 'add_or_update') {
+        $item_name = trim($_POST['item_name'] ?? '');
+        $item_count = (int)($_POST['item_count'] ?? 0);
+        
+        if (!empty($item_name)) {
+            $db_items[$item_name] = $item_count;
+            save_json($db_file, $db_items);
+            $admin_success = "Позиция «{$item_name}» сохранена.";
+        } else {
+            $admin_error = "Название детали не может быть пустым.";
+        }
+    }
+    
+    if ($action === 'delete') {
+        $item_name = $_POST['item_name'] ?? '';
+        if (isset($db_items[$item_name])) {
+            unset($db_items[$item_name]);
+            save_json($db_file, $db_items);
+            $admin_success = "Позиция «{$item_name}» удалена.";
+        }
+    }
+}
+?>
+
+<div class="admin-wrapper">
+    <h2>🗄️ Управление базами данных</h2>
+    
+    <?php if (!empty($admin_error)): ?>
+        <div class="alert-card danger" style="padding:10px; margin-bottom:15px;"><?php echo htmlspecialchars($admin_error); ?></div>
+    <?php endif; ?>
+    <?php if (!empty($admin_success)): ?>
+        <div class="alert-card good" style="padding:10px; margin-bottom:15px;"><?php echo htmlspecialchars($admin_success); ?></div>
+    <?php endif; ?>
+
+    <div class="db-selector-container card">
+        <label for="db-select">Редактируемая база:</label>
+        <select id="db-select" style="margin-bottom:0;" onchange="location.href='index.php?db=' + this.value;">
+            <?php foreach ($WORKSHOPS_DB as $id => $info): ?>
+                <option value="<?php echo $id; ?>" <?php echo $current_db_id === $id ? 'selected' : ''; ?>>
+                    <?php echo htmlspecialchars($info['name']); ?> (<?php echo count(load_json($info['db'])); ?> поз.)
+                </option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+
+    <div class="admin-grid-layout">
+        <div class="card">
+            <h3>➕ Добавить / Изменить деталь</h3>
+            <form method="POST" action="index.php?db=<?php echo $current_db_id; ?>">
+                <input type="hidden" name="admin_action" value="add_or_update">
+                
+                <label>Название детали/материала:</label>
+                <input type="text" name="item_name" required placeholder="Например: Фанера 4мм А4">
+                
+                <label>Количество на складе (шт):</label>
+                <input type="number" name="item_count" required value="0" min="0">
+                
+                <button type="submit" class="btn btn-success" style="width:100%;">Сохранить в базу</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h3>📋 Текущее содержимое базы</h3>
+            <div class="mobile-table-scroll" style="max-height: 400px; overflow-y: auto;">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Название детали</th>
+                            <th>Остаток</th>
+                            <th style="text-align:right;">Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (!empty($db_items)): ?>
+                            <?php foreach ($db_items as $name => $count): ?>
+                                <tr>
+                                    <td><strong><?php echo htmlspecialchars($name); ?></strong></td>
+                                    <td><span class="count-highlight"><?php echo $count; ?> шт.</span></td>
+                                    <td style="text-align:right;">
+                                        <div class="actions-flex" style="justify-content: flex-end;">
+                                            <button class="btn-mini btn-edit" title="Редактировать" 
+                                                    onclick="document.getElementsByName('item_name')[0].value='<?php echo addslashes($name); ?>'; document.getElementsByName('item_count')[0].value='<?php echo $count; ?>'; window.scrollTo(0,0);">✏️</button>
+                                            <form method="POST" action="index.php?db=<?php echo $current_db_id; ?>" style="margin:0;" onsubmit="return confirm('Удалить позицию «<?php echo htmlspecialchars($name); ?>»?');">
+                                                <input type="hidden" name="admin_action" value="delete">
+                                                <input type="hidden" name="item_name" value="<?php echo htmlspecialchars($name); ?>">
+                                                <button type="submit" class="btn-mini btn-delete" title="Удалить">❌</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <tr>
+                                <td colspan="3" style="text-align:center; color:var(--text-muted);">В этой базе пока нет элементов.</td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+=== FILE: ./index.php ===
+<?php
+// Принудительно включаем отображение ошибок для отладки в WSL
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+
+// Перехватчик критических падений
+register_shutdown_function(function() {
+    $error = error_get_last();
+    if ($error !== null && in_array($error['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR, E_PARSE])) {
+        echo "<div style='background:#721c24; color:#f8d7da; padding:20px; font-family:monospace; position:fixed; top:0; left:0; width:100%; z-index:99999; border-bottom:3px solid #f5c6cb;'>";
+        echo "<h2>💥 ОШИБКА НА СТРАНИЦЕ:</h2>";
+        echo "<strong>Текст:</strong> " . $error['message'] . "<br><br>";
+        echo "<strong>Файл:</strong> " . $error['file'] . "<br>";
+        echo "<strong>Строка:</strong> " . $error['line'] . "<br>";
+        echo "</div>";
+    }
+});
+
+require_once 'config.php';
+$critical_limit = 15; 
+$is_db = isset($_GET['db']); 
+?>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Учёт Производства Румбоксов</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/script.js"></script>
+</head>
+<body>
+
+<?php if (!isset($_SESSION['user'])): ?>
+    <?php include 'components/auth.php'; ?>
+<?php else: ?>
+
+    <?php 
+    $user_ws = (int)($_SESSION['user']['current_workshop'] ?? 1); 
+    ?>
+
+    <header>
+        <div class="user-profile-container">
+            <div class="avatar-circle" onclick="toggleProfileMenu(event)">
+                <?php echo htmlspecialchars($_SESSION['user']['avatar'] ?? '👤'); ?>
+            </div>
+            <div id="profile-dropdown" class="profile-menu">
+                <div class="menu-user-info">
+                    <strong><?php echo htmlspecialchars($_SESSION['user']['name']); ?></strong>
+                    <span class="menu-workshop-badge">
+                        <?php 
+                        echo htmlspecialchars($WORKSHOPS_DB[$user_ws]['name'] ?? 'Не привязан'); 
+                        ?>
+                    </span>
+                </div>
+                <hr>
+                <button class="menu-item-btn" onclick="openTab(event, 'profile-settings')">Настройки</button>
+                <a href="index.php?logout=1" class="menu-item-btn logout-link">Выход</a>
+            </div>
+        </div>
+        <nav>
+            <button class="tab-btn <?php echo !$is_db ? 'active' : ''; ?>" onclick="openTab(event, 'work-shift')">Смена</button>
+            <button class="tab-btn" onclick="openTab(event, 'monitor')">Склад</button>
+            <button class="tab-btn" onclick="openTab(event, 'history-tab')">Логи</button>
+            <button class="tab-btn <?php echo $is_db ? 'active' : ''; ?>" onclick="openTab(event, 'admin')">База</button>
+        </nav>
+    </header>
+
+    <main class="container">
+
+        <section id="work-shift" class="tab-content" style="display: <?php echo !$is_db ? 'block' : 'none'; ?>;">
+            <?php 
+            $ws_name = $WORKSHOPS_DB[$user_ws]['name'] ?? 'Неизвестный цех';
+            ?>
+            <h2>Текущая смена: <?php echo htmlspecialchars($ws_name); ?></h2>
+            
+            <div class="card">
+                <?php if ($user_ws === 1): ?>
+                    <h3>🛠️ Интерфейс: Участок сборки</h3>
+                    <p style="color: var(--text-muted);">Здесь будет добавление готовых румбоксов и списание полуфабрикатов.</p>
+                <?php elseif ($user_ws === 2): ?>
+                    <h3>📦 Интерфейс: Склад комплектующих</h3>
+                    <p style="color: var(--text-muted);">Здесь будет приёмка сырья, фурнитуры и выдача материалов.</p>
+                <?php elseif ($user_ws === 3): ?>
+                    <h3>🔥 Интерфейс: Лазерная резка</h3>
+                    <p style="color: var(--text-muted);">Здесь будет учёт нарезанных листов фанеры/акрила.</p>
+                <?php elseif ($user_ws === 4): ?>
+                    <h3>🎨 Интерфейс: УФ печать</h3>
+                    <p style="color: var(--text-muted);">Здесь будет отмечаться объём запечатанных элементов.</p>
+                <?php elseif ($user_ws === 5): ?>
+                    <h3>🤖 Интерфейс: 3D печать</h3>
+                    <p style="color: var(--text-muted);">Здесь будет запуск принтеров в работу и сбор готовых фигурок.</p>
+                <?php else: ?>
+                    <h3>⚠️ Ошибка</h3>
+                    <p style="color: var(--danger);">К вашему профилю не привязан действующий цех. Измените его в настройках.</p>
+                <?php endif; ?>
+                
+                <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 15px 0;">
+                <button class="btn btn-secondary" onclick="openTab(event, 'profile-settings')" style="width: 100%;">Сменить рабочий цех</button>
+            </div>
+        </section>
+
+        <section id="monitor" class="tab-content" style="display: none;">
+            <div class="search-container">
+                <input type="text" id="warehouse-search" placeholder="🔍 Начните писать название детали..." oninput="filterWarehouseItems()">
+            </div>
+
+            <div id="warehouse-lists">
+                <?php foreach ($WORKSHOPS_DB as $ws_id => $ws_info): ?>
+                    <?php $items = load_json($ws_info['db']); ?>
+                    <div class="workshop-section-group">
+                        <div class="workshop-divider-title"><?php echo htmlspecialchars($ws_info['name']); ?></div>
+                        <div class="alert-zone">
+                            <?php if(!empty($items) && is_array($items)): ?>
+                                <?php foreach ($items as $key => $row): ?>
+                                    <?php 
+                                    // Читаем как ассоциативный массив (имя => количество), без mb_strtolower
+                                    if (!is_array($row)) {
+                                        $item_name = $key;
+                                        $count = (int)$row;
+                                    } else {
+                                        $item_name = $row['name'] ?? 'Неизвестная деталь';
+                                        $count = (int)($row['count'] ?? 0);
+                                    }
+                                    ?>
+                                    <div class="alert-card <?php echo ($count < $critical_limit) ? 'danger' : 'good'; ?>" data-name="<?php echo htmlspecialchars(urlencode($item_name)); ?>">
+                                        <h4><?php echo htmlspecialchars($item_name); ?></h4>
+                                        <span class="count"><?php echo $count; ?> шт.</span>
+                                        <?php if ($count < $critical_limit): ?>
+                                            <div class="warning-text">⚠️ Осталось мало</div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <p class="empty-notify-text">В этом цеху пока нет сохранённых позиций.</p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </section>
+
+        <section id="history-tab" class="tab-content" style="display: none;">
+            <?php include 'components/history.php'; ?>
+        </section>
+
+        <section id="admin" class="tab-content" style="display: <?php echo $is_db ? 'block' : 'none'; ?>;">
+            <?php include 'components/admin.php'; ?>
+        </section>
+
+        <section id="profile-settings" class="tab-content" style="display: none;">
+            <?php include 'components/profile_settings.php'; ?>
+        </section>
+
+    </main>
+
+<?php endif; ?>
+
+</body>
+</html>
+
+
