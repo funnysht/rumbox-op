@@ -2,7 +2,6 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-require_once __DIR__ . '/../config.php';
 
 // Какую базу сейчас редактируем?
 $current_db_id = isset($_GET['db']) ? (int)$_GET['db'] : 1;

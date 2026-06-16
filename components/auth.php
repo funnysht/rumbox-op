@@ -1,6 +1,6 @@
 <?php
 // Так как этот файл инклудится в index.php, где config.php УЖЕ подключен,
-// дополнительные require_once 'config.php' здесь не требуются.
+// дополнительные require_once здесь не требуются.
 
 $auth_error = '';
 
@@ -13,7 +13,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_user'])) {
         $found = false;
 
         foreach ($users as $u) {
-            if (mb_strtolower($u['name']) === mb_strtolower($username) && (string)$u['password'] === (string)$password) {
+            // Прямое сравнение строк без mb_strtolower, чтобы не зависеть от модулей Ubuntu
+            if ($u['name'] === $username && (string)$u['password'] === (string)$password) {
                 $_SESSION['user'] = [
                     'id'               => $u['id'],
                     'name'             => $u['name'],

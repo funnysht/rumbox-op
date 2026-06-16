@@ -1,4 +1,22 @@
 <?php
+// Принудительно включаем отображение ошибок для отладки в WSL
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+
+// Перехватчик критических падений
+register_shutdown_function(function() {
+    $error = error_get_last();
+    if ($error !== null && in_array($error['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR, E_PARSE])) {
+        echo "<div style='background:#721c24; color:#f8d7da; padding:20px; font-family:monospace; position:fixed; top:0; left:0; width:100%; z-index:99999; border-bottom:3px solid #f5c6cb;'>";
+        echo "<h2>💥 ОШИБКА НА СТРАНИЦЕ:</h2>";
+        echo "<strong>Текст:</strong> " . $error['message'] . "<br><br>";
+        echo "<strong>Файл:</strong> " . $error['file'] . "<br>";
+        echo "<strong>Строка:</strong> " . $error['line'] . "<br>";
+        echo "</div>";
+    }
+});
+
 require_once 'config.php';
 $critical_limit = 15; 
 $is_db = isset($_GET['db']); 
@@ -19,7 +37,6 @@ $is_db = isset($_GET['db']);
 <?php else: ?>
 
     <?php 
-    // Получаем ID цеха текущего пользователя сразу после успешного входа
     $user_ws = (int)($_SESSION['user']['current_workshop'] ?? 1); 
     ?>
 
@@ -96,12 +113,18 @@ $is_db = isset($_GET['db']);
                         <div class="workshop-divider-title"><?php echo htmlspecialchars($ws_info['name']); ?></div>
                         <div class="alert-zone">
                             <?php if(!empty($items) && is_array($items)): ?>
-                                <?php foreach ($items as $row): ?>
+                                <?php foreach ($items as $key => $row): ?>
                                     <?php 
-                                    $item_name = $row['name'] ?? 'Неизвестная деталь';
-                                    $count = (int)($row['count'] ?? 0);
+                                    // Читаем как ассоциативный массив (имя => количество), без mb_strtolower
+                                    if (!is_array($row)) {
+                                        $item_name = $key;
+                                        $count = (int)$row;
+                                    } else {
+                                        $item_name = $row['name'] ?? 'Неизвестная деталь';
+                                        $count = (int)($row['count'] ?? 0);
+                                    }
                                     ?>
-                                    <div class="alert-card <?php echo ($count < $critical_limit) ? 'danger' : 'good'; ?>" data-name="<?php echo mb_strtolower($item_name); ?>">
+                                    <div class="alert-card <?php echo ($count < $critical_limit) ? 'danger' : 'good'; ?>" data-name="<?php echo htmlspecialchars(urlencode($item_name)); ?>">
                                         <h4><?php echo htmlspecialchars($item_name); ?></h4>
                                         <span class="count"><?php echo $count; ?> шт.</span>
                                         <?php if ($count < $critical_limit): ?>
