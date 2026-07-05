@@ -19,7 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_user'])) {
                     'id'               => $u['id'],
                     'name'             => $u['name'],
                     'current_workshop' => (int)$u['current_workshop'],
-                    'avatar'           => $u['avatar'] ?? '👤'
+                    'avatar'           => $u['avatar'] ?? '👤',
+                    'role'             => $u['role'] ?? 'worker' // Передаем роль в сессию (по умолчанию worker)
                 ];
                 $found = true;
                 break;

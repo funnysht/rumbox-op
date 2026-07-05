@@ -18,8 +18,23 @@ register_shutdown_function(function() {
 });
 
 require_once 'config.php';
-$critical_limit = 15; 
-$is_db = isset($_GET['db']); 
+$critical_limit = 15;
+$is_db = isset($_GET['db']);
+
+// === ОБРАБОТЧИК ВЫХОДА ИЗ СИСТЕМЫ ===
+if (isset($_GET['logout']) && $_GET['logout'] == 1) {
+    $_SESSION = [];
+    if (ini_get("session.use_cookies")) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000,
+            $params["path"], $params["domain"],
+            $params["secure"], $params["httponly"]
+        );
+    }
+    session_destroy();
+    header("Location: index.php");
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="ru">
@@ -37,7 +52,8 @@ $is_db = isset($_GET['db']);
 <?php else: ?>
 
     <?php 
-    $user_ws = (int)($_SESSION['user']['current_workshop'] ?? 1); 
+    $user_ws = (int)($_SESSION['user']['current_workshop'] ?? 1);
+    $user_role = $_SESSION['user']['role'] ?? 'worker'; // Получаем роль (по умолчанию worker)
     ?>
 
     <header>
@@ -49,9 +65,7 @@ $is_db = isset($_GET['db']);
                 <div class="menu-user-info">
                     <strong><?php echo htmlspecialchars($_SESSION['user']['name']); ?></strong>
                     <span class="menu-workshop-badge">
-                        <?php 
-                        echo htmlspecialchars($WORKSHOPS_DB[$user_ws]['name'] ?? 'Не привязан'); 
-                        ?>
+                        <?php echo htmlspecialchars($WORKSHOPS_DB[$user_ws]['name'] ?? 'Не привязан'); ?>
                     </span>
                 </div>
                 <hr>
@@ -63,44 +77,52 @@ $is_db = isset($_GET['db']);
             <button class="tab-btn <?php echo !$is_db ? 'active' : ''; ?>" onclick="openTab(event, 'work-shift')">Смена</button>
             <button class="tab-btn" onclick="openTab(event, 'monitor')">Склад</button>
             <button class="tab-btn" onclick="openTab(event, 'history-tab')">Логи</button>
-            <button class="tab-btn <?php echo $is_db ? 'active' : ''; ?>" onclick="openTab(event, 'admin')">База</button>
+            
+            <!-- Доступ к вкладке управления базами только для admin -->
+            <?php if ($user_role === 'admin'): ?>
+                <button class="tab-btn <?php echo $is_db ? 'active' : ''; ?>" onclick="openTab(event, 'admin')">Base</button>
+            <?php endif; ?>
         </nav>
     </header>
 
     <main class="container">
 
+        <!-- Вкладка: РАБОЧАЯ СМЕНА -->
         <section id="work-shift" class="tab-content" style="display: <?php echo !$is_db ? 'block' : 'none'; ?>;">
-            <?php 
-            $ws_name = $WORKSHOPS_DB[$user_ws]['name'] ?? 'Неизвестный цех';
-            ?>
+            <?php $ws_name = $WORKSHOPS_DB[$user_ws]['name'] ?? 'Неизвестный цех'; ?>
             <h2>Текущая смена: <?php echo htmlspecialchars($ws_name); ?></h2>
             
-            <div class="card">
-                <?php if ($user_ws === 1): ?>
-                    <h3>🛠️ Интерфейс: Участок сборки</h3>
-                    <p style="color: var(--text-muted);">Здесь будет добавление готовых румбоксов и списание полуфабрикатов.</p>
-                <?php elseif ($user_ws === 2): ?>
-                    <h3>📦 Интерфейс: Склад комплектующих</h3>
-                    <p style="color: var(--text-muted);">Здесь будет приёмка сырья, фурнитуры и выдача материалов.</p>
-                <?php elseif ($user_ws === 3): ?>
-                    <h3>🔥 Интерфейс: Лазерная резка</h3>
-                    <p style="color: var(--text-muted);">Здесь будет учёт нарезанных листов фанеры/акрила.</p>
-                <?php elseif ($user_ws === 4): ?>
-                    <h3>🎨 Интерфейс: УФ печать</h3>
-                    <p style="color: var(--text-muted);">Здесь будет отмечаться объём запечатанных элементов.</p>
-                <?php elseif ($user_ws === 5): ?>
-                    <h3>🤖 Интерфейс: 3D печать</h3>
-                    <p style="color: var(--text-muted);">Здесь будет запуск принтеров в работу и сбор готовых фигурок.</p>
-                <?php else: ?>
-                    <h3>⚠️ Ошибка</h3>
-                    <p style="color: var(--danger);">К вашему профилю не привязан действующий цех. Измените его в настройках.</p>
-                <?php endif; ?>
-                
-                <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 15px 0;">
-                <button class="btn btn-secondary" onclick="openTab(event, 'profile-settings')" style="width: 100%;">Сменить рабочий цех</button>
-            </div>
+            <!-- Вывод FLASH-уведомлений об операциях -->
+            <?php if (isset($_SESSION['shift_success'])): ?>
+                <div class="alert-card good" style="padding:12px; margin-bottom:15px; font-weight:bold;">
+                    <?php echo htmlspecialchars($_SESSION['shift_success']); unset($_SESSION['shift_success']); ?>
+                </div>
+            <?php endif; ?>
+            <?php if (isset($_SESSION['shift_error'])): ?>
+                <div class="alert-card danger" style="padding:12px; margin-bottom:15px; font-weight:bold;">
+                    <?php echo htmlspecialchars($_SESSION['shift_error']); unset($_SESSION['shift_error']); ?>
+                </div>
+            <?php endif; ?>
+
+            <?php 
+            // Динамическое и модульное подключение активных файлов-компонентов
+            if ($user_ws === 1) {
+                include 'components/assembly.php';
+            } elseif ($user_ws === 2) {
+                include 'components/sklad_komplekt.php';
+            } elseif ($user_ws === 3) {
+                include 'components/laser.php';
+            } elseif ($user_ws === 4) {
+                include 'components/uv.php';
+            } elseif ($user_ws === 5) {
+                include 'components/print3d.php';
+            } else {
+                echo "<div class='card'><h3>⚠️ Ошибка</h3><p style='color: var(--danger);'>К вашему профилю не привязан действующий цех.</p></div>";
+            }
+            ?>
         </section>
 
+        <!-- Вкладка: МОНИТОР СКЛАДА -->
         <section id="monitor" class="tab-content" style="display: none;">
             <div class="search-container">
                 <input type="text" id="warehouse-search" placeholder="🔍 Начните писать название детали..." oninput="filterWarehouseItems()">
@@ -115,7 +137,6 @@ $is_db = isset($_GET['db']);
                             <?php if(!empty($items) && is_array($items)): ?>
                                 <?php foreach ($items as $key => $row): ?>
                                     <?php 
-                                    // Читаем как ассоциативный массив (имя => количество), без mb_strtolower
                                     if (!is_array($row)) {
                                         $item_name = $key;
                                         $count = (int)$row;
@@ -141,14 +162,19 @@ $is_db = isset($_GET['db']);
             </div>
         </section>
 
+        <!-- Вкладка: ИСТОРИЯ ОПЕРАЦИЙ (ЛОГИ) -->
         <section id="history-tab" class="tab-content" style="display: none;">
             <?php include 'components/history.php'; ?>
         </section>
 
-        <section id="admin" class="tab-content" style="display: <?php echo $is_db ? 'block' : 'none'; ?>;">
-            <?php include 'components/admin.php'; ?>
-        </section>
+        <!-- Вкладка: УПРАВЛЕНИЕ БАЗОЙ (ДОСТУПНА ТОЛЬКО АДМИНУ) -->
+        <?php if ($user_role === 'admin'): ?>
+            <section id="admin" class="tab-content" style="display: <?php echo $is_db ? 'block' : 'none'; ?>;">
+                <?php include 'components/admin.php'; ?>
+            </section>
+        <?php endif; ?>
 
+        <!-- Вкладка: НАСТРОЙКИ ПРОФИЛЯ -->
         <section id="profile-settings" class="tab-content" style="display: none;">
             <?php include 'components/profile_settings.php'; ?>
         </section>
