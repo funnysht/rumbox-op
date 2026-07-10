@@ -145,7 +145,7 @@ if (isset($_GET['logout']) && $_GET['logout'] == 1) {
                                         $count = (int)($row['count'] ?? 0);
                                     }
                                     ?>
-                                    <div class="alert-card <?php echo ($count < $critical_limit) ? 'danger' : 'good'; ?>" data-name="<?php echo htmlspecialchars(urlencode($item_name)); ?>">
+                                    <div class="alert-card <?php echo ($count < $critical_limit) ? 'danger' : 'good'; ?>" data-name="<?php echo htmlspecialchars($item_name); ?>">
                                         <h4><?php echo htmlspecialchars($item_name); ?></h4>
                                         <span class="count"><?php echo $count; ?> шт.</span>
                                         <?php if ($count < $critical_limit): ?>

@@ -76,7 +76,7 @@ function filterWarehouseItems() {
         let visibleCardsCount = 0;
 
         cards.forEach(function(card) {
-            const itemName = card.getAttribute('data-name');
+            const itemName = card.getAttribute('data-name').toLowerCase();
             if (itemName && itemName.indexOf(searchVal) !== -1) {
                 card.style.display = 'flex';
                 visibleCardsCount++;
