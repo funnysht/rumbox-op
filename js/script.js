@@ -102,3 +102,77 @@ document.addEventListener('click', function(e) {
         }
     }
 });
+
+// Переключение меню трех точек для конкретной строки
+function toggleLogMenu(event, button) {
+    if (event) event.stopPropagation();
+    
+    // Закрываем все остальные открытые менюшки логов
+    document.querySelectorAll('.log-context-menu').forEach(menu => {
+        if (menu !== button.nextElementSibling) {
+            menu.classList.remove('show-context');
+        }
+    });
+
+    const contextMenu = button.nextElementSibling;
+    if (contextMenu) {
+        contextMenu.classList.toggle('show-context');
+    }
+}
+
+// Открытие модалки редактирования лога
+function openEditLogModal(time, itemName, qty) {
+    const modal = document.getElementById('edit-log-modal');
+    if (!modal) return;
+
+    document.getElementById('modal-log-time').value = time;
+    document.getElementById('modal-item-name').innerText = itemName;
+    document.getElementById('modal-log-qty').value = qty;
+
+    modal.style.display = 'flex';
+    
+    // Закрываем контекстное меню
+    document.querySelectorAll('.log-context-menu').forEach(menu => {
+        menu.classList.remove('show-context');
+    });
+}
+
+// Закрытие модалки
+function closeEditLogModal() {
+    const modal = document.getElementById('edit-log-modal');
+    if (modal) {
+        modal.style.display = 'none';
+    }
+}
+
+// Глобальный клик для закрытия меню трех точек, если кликнули мимо
+document.addEventListener('click', function() {
+    document.querySelectorAll('.log-context-menu').forEach(menu => {
+        menu.classList.remove('show-context');
+    });
+});
+
+// Удаление записи лога с возвратом количества на склад
+function deleteLogEntry(time) {
+    if (confirm("Вы уверены, что хотите удалить эту запись? Это действие отменит операцию и вернет количество деталей на склад.")) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '';
+        
+        const actionInput = document.createElement('input');
+        actionInput.type = 'hidden';
+        actionInput.name = 'action';
+        actionInput.value = 'delete_log';
+        form.appendChild(actionInput);
+        
+        const timeInput = document.createElement('input');
+        timeInput.type = 'hidden';
+        timeInput.name = 'log_time';
+        timeInput.value = time;
+        form.appendChild(timeInput);
+        
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+
