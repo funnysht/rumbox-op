@@ -18,6 +18,121 @@ register_shutdown_function(function() {
 });
 
 require_once 'config.php';
+
+// === ОБРАБОТЧИК API ДЛЯ КОНСТРУКТОРА ===
+if (isset($_GET['constructor_api'])) {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    $role = $_SESSION['user']['role'] ?? 'worker';
+    $username = $_SESSION['user']['name'] ?? '';
+    if ($role !== 'admin' && $username !== 'admin') {
+        header('HTTP/1.1 403 Forbidden');
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['error' => 'Доступ запрещен']);
+        exit;
+    }
+
+    header('Content-Type: application/json; charset=utf-8');
+    $api_action = $_GET['constructor_api'];
+
+    if ($api_action === 'get_roomboxes') {
+        $roomboxes = load_json('data/roomboxes.json');
+        echo json_encode($roomboxes);
+        exit;
+    }
+
+    if ($api_action === 'save_roombox') {
+        $raw_data = file_get_contents('php://input');
+        $payload = json_decode($raw_data, true);
+        if (!$payload || empty($payload['name'])) {
+            echo json_encode(['success' => false, 'error' => 'Неверное имя или формат данных']);
+            exit;
+        }
+
+        $roomboxes = load_json('data/roomboxes.json');
+        $id = $payload['id'] ?? '';
+        if (empty($id)) {
+            $id = 'rb_' . uniqid();
+            $payload['id'] = $id;
+        }
+
+        // Обновляем или добавляем румбокс
+        $found = false;
+        foreach ($roomboxes as &$rb) {
+            if ($rb['id'] === $id) {
+                $rb = $payload;
+                $found = true;
+                break;
+            }
+        }
+        if (!$found) {
+            $roomboxes[] = $payload;
+        }
+        save_json('data/roomboxes.json', $roomboxes);
+
+        // Распространяем (propagate) новые элементы по всем базам данных цехов
+        $updated_databases = [];
+        if (!empty($payload['blocks'])) {
+            foreach ($payload['blocks'] as $block) {
+                $item_name = trim($block['name'] ?? '');
+                $workshop_id = (int)($block['workshop'] ?? 0);
+                if (!empty($item_name) && array_key_exists($workshop_id, $WORKSHOPS_DB)) {
+                    $db_file = $WORKSHOPS_DB[$workshop_id]['db'];
+                    if (!isset($updated_databases[$workshop_id])) {
+                        $updated_databases[$workshop_id] = load_json($db_file);
+                    }
+                    if (!isset($updated_databases[$workshop_id][$item_name])) {
+                        $updated_databases[$workshop_id][$item_name] = 0; // Инициализируем с 0
+                    }
+                }
+            }
+        }
+
+        foreach ($updated_databases as $ws_id => $data) {
+            $db_file = $WORKSHOPS_DB[$ws_id]['db'];
+            save_json($db_file, $data);
+        }
+
+        echo json_encode(['success' => true, 'id' => $id]);
+        exit;
+    }
+
+    if ($api_action === 'delete_roombox') {
+        $raw_data = file_get_contents('php://input');
+        $payload = json_decode($raw_data, true);
+        $id = $payload['id'] ?? '';
+        if (empty($id)) {
+            echo json_encode(['success' => false, 'error' => 'ID румбокса не передан']);
+            exit;
+        }
+
+        $roomboxes = load_json('data/roomboxes.json');
+        $new_roomboxes = [];
+        foreach ($roomboxes as $rb) {
+            if ($rb['id'] !== $id) {
+                $new_roomboxes[] = $rb;
+            }
+        }
+        save_json('data/roomboxes.json', $new_roomboxes);
+        echo json_encode(['success' => true]);
+        exit;
+    }
+
+    if ($api_action === 'get_stocks') {
+        $stocks = [];
+        foreach ($WORKSHOPS_DB as $ws_id => $ws_info) {
+            $stocks[$ws_id] = load_json($ws_info['db']);
+        }
+        echo json_encode($stocks);
+        exit;
+    }
+
+    header('HTTP/1.1 400 Bad Request');
+    echo json_encode(['error' => 'Неизвестный экшен API']);
+    exit;
+}
+
 $critical_limit = 15;
 $is_db = isset($_GET['db']);
 
@@ -79,8 +194,9 @@ if (isset($_GET['logout']) && $_GET['logout'] == 1) {
             <button class="tab-btn" onclick="openTab(event, 'history-tab')">Логи</button>
             
             <!-- Доступ к вкладке управления базами только для admin -->
-            <?php if ($user_role === 'admin'): ?>
+            <?php if ($user_role === 'admin' || $_SESSION['user']['name'] === 'admin'): ?>
                 <button class="tab-btn <?php echo $is_db ? 'active' : ''; ?>" onclick="openTab(event, 'admin')">Base</button>
+                <button class="tab-btn" onclick="openTab(event, 'constructor')">Конструктор</button>
             <?php endif; ?>
         </nav>
     </header>
@@ -168,9 +284,16 @@ if (isset($_GET['logout']) && $_GET['logout'] == 1) {
         </section>
 
         <!-- Вкладка: УПРАВЛЕНИЕ БАЗОЙ (ДОСТУПНА ТОЛЬКО АДМИНУ) -->
-        <?php if ($user_role === 'admin'): ?>
+        <?php if ($user_role === 'admin' || $_SESSION['user']['name'] === 'admin'): ?>
             <section id="admin" class="tab-content" style="display: <?php echo $is_db ? 'block' : 'none'; ?>;">
                 <?php include 'components/admin.php'; ?>
+            </section>
+        <?php endif; ?>
+
+        <!-- Вкладка: КОНСТРУКТОР И МОНИТОР РУМБОКСОВ (ДОСТУПНА ТОЛЬКО АДМИНУ) -->
+        <?php if ($user_role === 'admin' || $_SESSION['user']['name'] === 'admin'): ?>
+            <section id="constructor" class="tab-content" style="display: none;">
+                <?php include 'components/constructor.php'; ?>
             </section>
         <?php endif; ?>
 
