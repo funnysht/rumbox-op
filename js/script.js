@@ -46,7 +46,7 @@ function openTab(evt, tabId) {
         dropdown.classList.remove('show');
     }
 
-    // Очищаем адресную строку браузера
+    // Очищаем адресную строку браузера (кроме вкладки admin, где важен параметр ?db)
     if (tabId !== 'admin') {
         try {
             window.history.replaceState({}, document.title, window.location.pathname);
@@ -103,11 +103,9 @@ document.addEventListener('click', function(e) {
     }
 });
 
-// Переключение меню трех точек для конкретной строки
 function toggleLogMenu(event, button) {
     if (event) event.stopPropagation();
     
-    // Закрываем все остальные открытые менюшки логов
     document.querySelectorAll('.log-context-menu').forEach(menu => {
         if (menu !== button.nextElementSibling) {
             menu.classList.remove('show-context');
@@ -120,7 +118,6 @@ function toggleLogMenu(event, button) {
     }
 }
 
-// Открытие модалки редактирования лога
 function openEditLogModal(time, itemName, qty) {
     const modal = document.getElementById('edit-log-modal');
     if (!modal) return;
@@ -131,13 +128,11 @@ function openEditLogModal(time, itemName, qty) {
 
     modal.style.display = 'flex';
     
-    // Закрываем контекстное меню
     document.querySelectorAll('.log-context-menu').forEach(menu => {
         menu.classList.remove('show-context');
     });
 }
 
-// Закрытие модалки
 function closeEditLogModal() {
     const modal = document.getElementById('edit-log-modal');
     if (modal) {
@@ -145,14 +140,12 @@ function closeEditLogModal() {
     }
 }
 
-// Глобальный клик для закрытия меню трех точек, если кликнули мимо
 document.addEventListener('click', function() {
     document.querySelectorAll('.log-context-menu').forEach(menu => {
         menu.classList.remove('show-context');
     });
 });
 
-// Удаление записи лога с возвратом количества на склад
 function deleteLogEntry(time) {
     if (confirm("Вы уверены, что хотите удалить эту запись? Это действие отменит операцию и вернет количество деталей на склад.")) {
         const form = document.createElement('form');
@@ -175,4 +168,3 @@ function deleteLogEntry(time) {
         form.submit();
     }
 }
-

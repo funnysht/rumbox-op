@@ -1,0 +1,322 @@
+{
+    "items": [
+        {
+            "id": 1,
+            "name": "уф",
+            "workshop_id": 4,
+            "qty": 1
+        },
+        {
+            "id": 2,
+            "name": "Корабль",
+            "workshop_id": 4,
+            "qty": 0
+        },
+        {
+            "id": 3,
+            "name": "3D",
+            "workshop_id": 5,
+            "qty": 1
+        },
+        {
+            "id": 4,
+            "name": "Бутылка",
+            "workshop_id": 5,
+            "qty": 5
+        },
+        {
+            "id": 5,
+            "name": "Сборка",
+            "workshop_id": 1,
+            "qty": 1007
+        },
+        {
+            "id": 6,
+            "name": "Сундук",
+            "workshop_id": 1,
+            "qty": 23
+        },
+        {
+            "id": 7,
+            "name": "Бутылка",
+            "workshop_id": 1,
+            "qty": 16
+        },
+        {
+            "id": 8,
+            "name": "Колокольчик",
+            "workshop_id": 1,
+            "qty": 100
+        },
+        {
+            "id": 9,
+            "name": "бть",
+            "workshop_id": 1,
+            "qty": 3
+        },
+        {
+            "id": 10,
+            "name": "Коробка",
+            "workshop_id": 1,
+            "qty": 10
+        },
+        {
+            "id": 11,
+            "name": "Корабль",
+            "workshop_id": 1,
+            "qty": 0
+        },
+        {
+            "id": 12,
+            "name": "Паруса",
+            "workshop_id": 1,
+            "qty": 0
+        },
+        {
+            "id": 13,
+            "name": "Лазер",
+            "workshop_id": 3,
+            "qty": 11
+        },
+        {
+            "id": 14,
+            "name": "Коробка",
+            "workshop_id": 3,
+            "qty": 5
+        },
+        {
+            "id": 15,
+            "name": "Корабль",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 16,
+            "name": "Паруса",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 17,
+            "name": "Склад",
+            "workshop_id": 2,
+            "qty": 2
+        },
+        {
+            "id": 18,
+            "name": "Лист картона 2мм",
+            "workshop_id": 3,
+            "qty": 8
+        },
+        {
+            "id": 19,
+            "name": "Продажа на маркетплейсах",
+            "workshop_id": 5,
+            "qty": 0
+        },
+        {
+            "id": 20,
+            "name": "1. Коробка упаковочная",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 21,
+            "name": "Сборка (Коробка)",
+            "workshop_id": 1,
+            "qty": 0
+        },
+        {
+            "id": 22,
+            "name": "Коробка под комплектующие",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 23,
+            "name": "Термоусадочная пленка",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 24,
+            "name": "Склад",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 25,
+            "name": "2. Корпус",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 26,
+            "name": "Сборка (Корпус)",
+            "workshop_id": 1,
+            "qty": 0
+        },
+        {
+            "id": 27,
+            "name": "PS-KRP-1",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 28,
+            "name": "УФ-Печать",
+            "workshop_id": 4,
+            "qty": 0
+        },
+        {
+            "id": 29,
+            "name": "PS-KRP-2",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 30,
+            "name": "Пластик 4",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 31,
+            "name": "Лазерная резка",
+            "workshop_id": 2,
+            "qty": 0
+        },
+        {
+            "id": 32,
+            "name": "ХДФ 3мм",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 33,
+            "name": "3. Крыша",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 34,
+            "name": "Сборка (Крыша)",
+            "workshop_id": 1,
+            "qty": 0
+        },
+        {
+            "id": 35,
+            "name": "PS-KSH-1",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 36,
+            "name": "14. Зип-лок - Инструменты",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 37,
+            "name": "Сборка (Инструменты)",
+            "workshop_id": 1,
+            "qty": 0
+        },
+        {
+            "id": 38,
+            "name": "Нож Канцелярский",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 39,
+            "name": "Пинцет",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 40,
+            "name": "Пилка",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 41,
+            "name": "Клей 2",
+            "workshop_id": 1,
+            "qty": 0
+        },
+        {
+            "id": 42,
+            "name": "Navr",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 43,
+            "name": "Флакон (15мл)",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 44,
+            "name": "Этикетка",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 45,
+            "name": "Печать этикеток",
+            "workshop_id": 4,
+            "qty": 0
+        },
+        {
+            "id": 46,
+            "name": "Бумага А4 80г\/м2",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 47,
+            "name": "15. Зип-лок - Аксессуары",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 48,
+            "name": "Сборка (Аксессуары)",
+            "workshop_id": 1,
+            "qty": 0
+        },
+        {
+            "id": 49,
+            "name": "16. Зип-лок - Бисер+Проволока",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 50,
+            "name": "17. Зип-лок - 3d+Бусины",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 51,
+            "name": "18. Зип-лок - Декор",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 52,
+            "name": "19. Зип-лок - Электрика",
+            "workshop_id": 3,
+            "qty": 0
+        },
+        {
+            "id": 53,
+            "name": "20. Зип-лок - Стразы",
+            "workshop_id": 3,
+            "qty": 0
+        }
+    ]
+}
