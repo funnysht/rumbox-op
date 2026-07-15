@@ -1,0 +1,237 @@
+<?php
+/**
+ * ERP/MRP Производственное Ядро v2.0 (Параллельный Граф)
+ * Разработано специально под структуру из множества параллельных цехов и узлов сборки.
+ */
+
+class ProductionCore {
+    private string $storageDir;
+    private string $itemsFile;
+    private string $routingsFile;
+    private string $ordersFile;
+
+    private array $items = [];
+    private array $routings = [];
+    private array $orders = [];
+
+    public function __construct(string $storageDir = __DIR__ . '/db_json') {
+        $this->storageDir = $storageDir;
+        $this->itemsFile = $storageDir . '/items.json';
+        $this->routingsFile = $storageDir . '/routings.json';
+        $this->ordersFile = $storageDir . '/orders.json';
+
+        $this->initStorage();
+        $this->loadData();
+    }
+
+    private function initStorage(): void {
+        if (!is_dir($this->storageDir)) {
+            mkdir($this->storageDir, 0777, true);
+        }
+        foreach ([$this->itemsFile, $this->routingsFile, $this->ordersFile] as $file) {
+            if (!file_exists($file)) {
+                file_put_contents($file, json_encode([]));
+            }
+        }
+    }
+
+    private function loadData(): void {
+        $this->items = json_decode(file_get_contents($this->itemsFile), true) ?? [];
+        $this->routings = json_decode(file_get_contents($this->routingsFile), true) ?? [];
+        $this->orders = json_decode(file_get_contents($this->ordersFile), true) ?? [];
+    }
+
+    private function save(string $type): void {
+        if ($type === 'items') file_put_contents($this->itemsFile, json_encode($this->items, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        if ($type === 'routings') file_put_contents($this->routingsFile, json_encode($this->routings, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        if ($type === 'orders') file_put_contents($this->ordersFile, json_encode($this->orders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+    }
+
+    // ==========================================
+    // 1. КОНСТРУКТОР НОМЕНКЛАТУРЫ
+    // ==========================================
+    public function setItem(string $id, string $name, string $type): void {
+        $this->items[$id] = [
+            'id' => $id,
+            'name' => $name,
+            'type' => $type, // 'raw', 'semi', 'finished'
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+        $this->save('items');
+    }
+
+    // ==========================================
+    // 2. КОНСТРУКТОР ТЕХКАРТ (БЛОКИ И СТРЕЛКИ)
+    // ==========================================
+    public function createRouting(string $productId, string $workshop, string $operation, float $outputRatio = 1.0): void {
+        $this->routings[$productId] = [
+            'product_id' => $productId,
+            'workshop' => $workshop,
+            'operation' => $operation,
+            'output_ratio' => $outputRatio,
+            'input_items' => []
+        ];
+        $this->save('routings');
+    }
+
+    public function addInputToRouting(string $productId, string $inputItemId, float $qtyPerUnit): void {
+        if (!isset($this->routings[$productId])) {
+            throw new Exception("Сначала создайте базовую техкарту для: $productId");
+        }
+        $this->routings[$productId]['input_items'] = array_filter(
+            $this->routings[$productId]['input_items'],
+            fn($item) => $item['item_id'] !== $inputItemId
+        );
+        $this->routings[$productId]['input_items'][] = [
+            'item_id' => $inputItemId,
+            'qty_per_unit' => $qtyPerUnit
+        ];
+        $this->routings[$productId]['input_items'] = array_values($this->routings[$productId]['input_items']);
+        $this->save('routings');
+    }
+
+    // ==========================================
+    // 3. ГЕНЕРАТОР ПАРАЛЛЕЛЬНОГО ГРАФА ЗАКАЗА
+    // ==========================================
+    
+    /**
+     * Строит плоский список задач со связями depends_on
+     */
+    private function buildParallelGraph(string $itemId, float $neededQty, array &$tasks): string {
+        // Если у элемента нет техкарты — это сырье со склада. Возвращаем null (нет родительской задачи)
+        if (!isset($this->routings[$itemId])) {
+            return 'RAW_MATERIAL';
+        }
+
+        $route = $this->routings[$itemId];
+        $itemMeta = $this->items[$itemId] ?? null;
+        
+        $operationsCount = $neededQty / $route['output_ratio'];
+        
+        // Генерируем уникальный ID для этой конкретной задачи в графе
+        // Формат: ТАСК_имяКомпонента_цех
+        $taskId = "TASK_" . strtoupper($itemId) . "_" . strtoupper($route['workshop']);
+
+        // Если такая задача для этого компонента уже рассчитывалась в графе, просто возвращаем её ID
+        if (isset($tasks[$taskId])) {
+            return $taskId;
+        }
+
+        // Заготовка под задачу
+        $tasks[$taskId] = [
+            'task_id' => $taskId,
+            'workshop' => $route['workshop'],
+            'operation' => $route['operation'],
+            'output_item_id' => $itemId,
+            'output_item_name' => $itemMeta ? $itemMeta['name'] : $itemId,
+            'qty_to_produce' => $neededQty,
+            'depends_on' => [], // Сюда сложим ID задач, которые должны выполниться ДО этой
+            'inputs' => []
+        ];
+
+        // Пробегаем по входящим стрелочкам
+        foreach ($route['input_items'] as $input) {
+            $subQty = $operationsCount * $input['qty_per_unit'];
+            $inputMeta = $this->items[$input['item_id']] ?? null;
+
+            $tasks[$taskId]['inputs'][] = [
+                'item_id' => $input['item_id'],
+                'name' => $inputMeta ? $inputMeta['name'] : $input['item_id'],
+                'total_qty' => $subQty
+            ];
+
+            // Рекурсивно идем вглубь по стрелке и получаем ID дочерней задачи
+            $childTaskId = $this->buildParallelGraph($input['item_id'], $subQty, $tasks);
+            
+            // Если там реальная производственная задача, а не складское сырье — пишем в зависимости
+            if ($childTaskId !== 'RAW_MATERIAL') {
+                $tasks[$taskId]['depends_on'][] = $childTaskId;
+            }
+        }
+
+        return $taskId;
+    }
+
+    /**
+     * Создает новый заказ с расчетом параллельных статусов (READY / WAITING)
+     */
+    public function createProductionOrder(string $orderId, string $productId, float $quantity): array {
+        if (!isset($this->items[$productId])) {
+            throw new Exception("Продукт [$productId] не найден в базе.");
+        }
+
+        $tasks = [];
+        $this->buildParallelGraph($productId, $quantity, $tasks);
+
+        // Проставляем начальные статусы задач на основе их зависимостей
+        foreach ($tasks as &$task) {
+            // Если зависимостей нет (блок подключен сразу к складу сырья) — задача СРАЗУ готова к работе
+            if (empty($task['depends_on'])) {
+                $task['status'] = 'READY';
+            } else {
+                $task['status'] = 'WAITING';
+            }
+        }
+
+        $this->orders[$orderId] = [
+            'order_id' => $orderId,
+            'product_id' => $productId,
+            'product_name' => $this->items[$productId]['name'],
+            'target_qty' => $quantity,
+            'created_at' => date('Y-m-d H:i:s'),
+            'tasks' => $tasks
+        ];
+
+        $this->save('orders');
+        return $this->orders[$orderId];
+    }
+
+    // ==========================================
+    // 4. ДВИЖОК ДИНАМИЧЕСКИХ ТРИГГЕРОВ (ЖИЗНЕННЫЙ ЦИКЛ)
+    // ==========================================
+
+    /**
+     * Закрывает задачу в цеху и каскадно открывает те, что ждали её детали
+     */
+    public function completeTask(string $orderId, string $taskId): array {
+        if (!isset($this->orders[$orderId])) {
+            throw new Exception("Заказ $orderId не найден.");
+        }
+
+        $order = &$this->orders[$orderId];
+
+        if (!isset($order['tasks'][$taskId])) {
+            throw new Exception("Задача $taskId не существует в этом заказе.");
+        }
+
+        if ($order['tasks'][$taskId]['status'] !== 'READY') {
+            throw new Exception("Нельзя завершить задачу со статусом " . $order['tasks'][$taskId]['status']);
+        }
+
+        // 1. Переводим текущую задачу в статус COMPLETED
+        $order['tasks'][$taskId]['status'] = 'COMPLETED';
+
+        // 2. Сканируем весь граф заказа в поисках тех, кто зависел от этого шага
+        foreach ($order['tasks'] as &$task) {
+            if (in_array($taskId, $task['depends_on']) && $task['status'] === 'WAITING') {
+                
+                // Проверяем, ВСЕ ли блоки, впадающие в этот, завершены?
+                $allDependenciesDone = true;
+                foreach ($task['depends_on'] as $depId) {
+                    if ($order['tasks'][$depId]['status'] !== 'COMPLETED') {
+                        $allDependenciesDone = false;
+                        break;
+                    }
+                }
+
+                // Если все входящие стрелки закрыты — выводим задачу в READY (зеленая кнопка у мастера)
+                if ($allDependenciesDone) {
+                    $task['status'] = 'READY';
+                }
+            }
+        }
+
+        $this->save('orders');
+        return $order;
+    }
+}

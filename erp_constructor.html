@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>ERP Конструктор Техкарт v2.0</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { margin: 0; background: #18181c; color: #f5f5f5; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* Панель управления */
+        header { background: #0f0f12; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #2a2a35; }
+        header h1 { margin: 0; font-size: 1.2rem; color: #4caf50; }
+        .controls { display: flex; gap: 10px; align-items: center; }
+        
+        button { background: #4caf50; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        button:hover { background: #45a049; }
+        button.secondary { background: #2a2a35; border: 1px solid #444; }
+        button.secondary:hover { background: #353545; }
+        button.template-btn { background: #2196f3; }
+        button.template-btn:hover { background: #1e88e5; }
+        button.danger { background: #f44336; }
+        button.danger:hover { background: #da190b; }
+
+        /* Рабочая область */
+        #workspace { flex: 1; position: relative; overflow: auto; background-image: radial-gradient(#2d2d3a 1px, transparent 1px); background-size: 20px 20px; }
+        
+        /* Сетка связей (SVG подложка) */
+        #svg-canvas { position: absolute; top: 0; left: 0; width: 4000px; height: 3000px; pointer-events: none; z-index: 1; }
+
+        /* Стили блоков */
+        .node {
+            position: absolute;
+            width: 250px;
+            background: #23232e;
+            border: 2px solid #3e3e4f;
+            border-radius: 8px;
+            padding: 12px;
+            cursor: move;
+            z-index: 10;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .node:hover { border-color: #4caf50; }
+        .node.selected { border-color: #2196f3; box-shadow: 0 4px 20px rgba(33, 150, 243, 0.4); }
+        
+        .node-header { font-weight: bold; margin-bottom: 8px; border-bottom: 1px solid #3e3e4f; padding-bottom: 6px; display: flex; justify-content: space-between; font-size: 0.85rem; color: #e0e0e0; }
+        .node-body label { display: block; font-size: 0.7rem; color: #9e9eb0; margin-top: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .node-body input, .node-body select { width: 100%; background: #141419; border: 1px solid #3e3e4f; color: white; padding: 5px 8px; border-radius: 4px; font-size: 0.8rem; margin-top: 3px; outline: none; }
+        .node-body input:focus, .node-body select:focus { border-color: #2196f3; }
+        
+        /* Точки подключения */
+        .connector-dot {
+            width: 14px;
+            height: 14px;
+            background: #4caf50;
+            border-radius: 50%;
+            position: absolute;
+            right: -7px;
+            top: 50%;
+            transform: translateY(-50%);
+            cursor: pointer;
+            border: 3px solid #18181c;
+            z-index: 11;
+            transition: transform 0.1s;
+        }
+        .connector-dot.input-dot { left: -7px; right: auto; background: #2196f3; }
+        .connector-dot:hover { transform: translateY(-50%) scale(1.4); }
+
+        /* Всплывающее окно JSON */
+        #json-modal { display: none; position: fixed; top: 10%; left: 25%; width: 50%; height: 80%; background: #0f0f12; border: 2px solid #3e3e4f; z-index: 100; padding: 20px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.7); }
+        #json-text { width: 100%; height: 82%; background: #141419; color: #a9ffaf; font-family: 'Courier New', Courier, monospace; border: 1px solid #3e3e4f; padding: 12px; resize: none; font-size: 0.85rem; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🔨 ERP Конструктор технологических карт</h1>
+        <div class="controls">
+            <button class="template-btn" onclick="loadPsevdographicsTemplate()">📦 Шаблон: Транспортная упаковка</button>
+            <button onclick="addBlock()">➕ Добавить Блок</button>
+            <button class="secondary" onclick="exportJSON()">📥 Экспорт JSON</button>
+            <button class="secondary" onclick="importJSONPrompt()">📤 Импорт JSON</button>
+            <button class="danger" onclick="clearWorkspace()">🧹 Очистить</button>
+        </div>
+    </header>
+
+    <div id="workspace">
+        <svg id="svg-canvas">
+            <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#4caf50" />
+                </marker>
+            </defs>
+        </svg>
+    </div>
+
+    <!-- Модалка для выгрузки JSON -->
+    <div id="json-modal">
+        <h3 style="margin-top:0;">Готовый JSON структуры техкарты</h3>
+        <p style="font-size: 0.8rem; color: #aaa;">Скопируй этот код и передай его в PHP-обработчик для импорта в ERP систему.</p>
+        <textarea id="json-text" readonly></textarea>
+        <div style="margin-top: 15px; text-align: right;">
+            <button class="secondary" onclick="document.getElementById('json-modal').style.display='none'">Закрыть</button>
+        </div>
+    </div>
+
+    <script>
+        const workspace = document.getElementById('workspace');
+        const svgCanvas = document.getElementById('svg-canvas');
+        let blockCount = 0;
+        let selectedNode = null;
+        let activeConnectionSource = null;
+
+        // Хранилище связей: { from: 'node_id', to: 'node_id' }
+        let connections = [];
+
+        // Функция добавления блока
+        function addBlock(x = 100, y = 100, data = null) {
+            blockCount++;
+            const id = data ? data.id : `node_${blockCount}`;
+            const node = document.createElement('div');
+            node.className = 'node';
+            node.id = id;
+            node.style.left = `${x}px`;
+            node.style.top = `${y}px`;
+
+            const nameVal = data ? data.name : `Деталь ${blockCount}`;
+            const workshopVal = data ? data.workshop : 'Laser';
+            const opVal = data ? data.operation : 'Резка лазером';
+
+            node.innerHTML = `
+                <div class="node-header">
+                    <span>ID: ${id}</span>
+                    <span style="color: #f44336; cursor: pointer;" onclick="deleteBlock('${id}')">✕</span>
+                </div>
+                <div class="node-body">
+                    <label>Название детали/узла</label>
+                    <input type="text" class="node-name" value="${nameVal}">
+                    
+                    <label>Цех обработки</label>
+                    <select class="node-workshop">
+                        <option value="Laser" ${workshopVal === 'Laser' ? 'selected' : ''}>Лазерный цех</option>
+                        <option value="Assembly" ${workshopVal === 'Assembly' ? 'selected' : ''}>Сборочный цех (Сборка)</option>
+                        <option value="Warehouse" ${workshopVal === 'Warehouse' ? 'selected' : ''}>Склад (Сырье)</option>
+                    </select>
+
+                    <label>Операция</label>
+                    <input type="text" class="node-op" value="${opVal}">
+                </div>
+                <!-- Точки подключения -->
+                <div class="connector-dot output-dot" title="Выход (из этого блока)" onclick="handleConnectClick('${id}', 'out')"></div>
+                <div class="connector-dot input-dot" title="Вход (в этот блок)" onclick="handleConnectClick('${id}', 'in')"></div>
+            `;
+
+            workspace.appendChild(node);
+            makeDraggable(node);
+            drawConnections();
+        }
+
+        // Логика перемещения блоков мышкой
+        function makeDraggable(el) {
+            let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+            el.onmousedown = dragMouseDown;
+
+            function dragMouseDown(e) {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.classList.contains('connector-dot')) return;
+                e = e || window.event;
+                e.preventDefault();
+                pos3 = e.clientX;
+                pos4 = e.clientY;
+                document.onmouseup = closeDragElement;
+                document.onmousemove = elementDrag;
+                
+                document.querySelectorAll('.node').forEach(n => n.classList.remove('selected'));
+                el.classList.add('selected');
+                selectedNode = el;
+            }
+
+            function elementDrag(e) {
+                e = e || window.event;
+                e.preventDefault();
+                pos1 = pos3 - e.clientX;
+                pos2 = pos4 - e.clientY;
+                pos3 = e.clientX;
+                pos4 = e.clientY;
+                el.style.top = (el.offsetTop - pos2) + "px";
+                el.style.left = (el.offsetLeft - pos1) + "px";
+                drawConnections();
+            }
+
+            function closeDragElement() {
+                document.onmouseup = null;
+                document.onmousemove = null;
+            }
+        }
+
+        // Обработка связей (клик на кружочки)
+        function handleConnectClick(nodeId, type) {
+            if (type === 'out') {
+                activeConnectionSource = nodeId;
+                document.getElementById(nodeId).style.borderColor = '#4caf50';
+            } else if (type === 'in' && activeConnectionSource) {
+                if (activeConnectionSource !== nodeId) {
+                    const exists = connections.some(c => c.from === activeConnectionSource && c.to === nodeId);
+                    if (!exists) {
+                        connections.push({ from: activeConnectionSource, to: nodeId });
+                        drawConnections();
+                    }
+                }
+                document.getElementById(activeConnectionSource).style.borderColor = '';
+                activeConnectionSource = null;
+            }
+        }
+
+        // Динамическое рисование связей на SVG слое
+        function drawConnections() {
+            const paths = svgCanvas.querySelectorAll('path');
+            paths.forEach(p => p.remove());
+
+            connections.forEach(conn => {
+                const fromEl = document.getElementById(conn.from);
+                const toEl = document.getElementById(conn.to);
+                if (!fromEl || !toEl) return;
+
+                // Точка отправления (правый край)
+                const fromX = fromEl.offsetLeft + fromEl.offsetWidth;
+                const fromY = fromEl.offsetTop + (fromEl.offsetHeight / 2);
+
+                // Точка назначения (левый край)
+                const toX = toEl.offsetLeft;
+                const toY = toEl.offsetTop + (toEl.offsetHeight / 2);
+
+                const controlDist = Math.abs(toX - fromX) * 0.5;
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                path.setAttribute('d', `M ${fromX} ${fromY} C ${fromX + controlDist} ${fromY}, ${toX - controlDist} ${toY}, ${toX} ${toY}`);
+                path.setAttribute('stroke', '#4caf50');
+                path.setAttribute('stroke-width', '3');
+                path.setAttribute('fill', 'none');
+                path.setAttribute('marker-end', 'url(#arrow)');
+                
+                path.style.cursor = 'pointer';
+                path.style.pointerEvents = 'stroke';
+                path.onclick = () => {
+                    connections = connections.filter(c => !(c.from === conn.from && c.to === conn.to));
+                    drawConnections();
+                };
+
+                svgCanvas.appendChild(path);
+            });
+        }
+
+        function deleteBlock(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+            connections = connections.filter(c => c.from !== id && c.to !== id);
+            drawConnections();
+        }
+
+        function clearWorkspace() {
+            document.querySelectorAll('.node').forEach(n => n.remove());
+            connections = [];
+            blockCount = 0;
+            drawConnections();
+        }
+
+        // ЭКСПОРТ В JSON (Полное сопоставление со структурой PHP)
+        function exportJSON() {
+            const data = {
+                items: [],
+                routings: []
+            };
+
+            const nodes = document.querySelectorAll('.node');
+            nodes.forEach(n => {
+                const id = n.id;
+                const name = n.querySelector('.node-name').value;
+                const workshop = n.querySelector('.node-workshop').value;
+                const operation = n.querySelector('.node-op').value;
+
+                data.items.push({ id, name, type: workshop === 'Warehouse' ? 'raw' : 'semi' });
+
+                if (workshop !== 'Warehouse') {
+                    const dependencies = connections.filter(c => c.to === id).map(c => c.from);
+                    
+                    data.routings.push({
+                        product_id: id,
+                        workshop: workshop,
+                        operation: operation,
+                        output_ratio: 1.0,
+                        input_items: dependencies.map(depId => ({
+                            item_id: depId,
+                            qty_per_unit: 1.0
+                        }))
+                    });
+                }
+            });
+
+            const modal = document.getElementById('json-modal');
+            const textarea = document.getElementById('json-text');
+            textarea.value = JSON.stringify(data, null, 4);
+            modal.style.display = 'block';
+        }
+
+        // Импорт структуры из JSON строки
+        function importJSONPrompt() {
+            const jsonStr = prompt("Вставьте валидный JSON структуры техкарты:");
+            if (!jsonStr) return;
+            try {
+                const data = JSON.parse(jsonStr);
+                clearWorkspace();
+
+                let x = 80;
+                let y = 80;
+                data.items.forEach((item, index) => {
+                    const route = data.routings.find(r => r.product_id === item.id);
+                    addBlock(x + (index * 120) % 600, y + (index * 130) % 500, {
+                        id: item.id,
+                        name: item.name,
+                        workshop: route ? route.workshop : 'Warehouse',
+                        operation: route ? route.operation : 'Сырье со склада'
+                    });
+                });
+
+                data.routings.forEach(route => {
+                    route.input_items.forEach(input => {
+                        connections.push({
+                            from: input.item_id,
+                            to: route.product_id
+                        });
+                    });
+                });
+
+                drawConnections();
+            } catch (e) {
+                alert("Не удалось загрузить JSON: " + e.message);
+            }
+        }
+
+        // ==========================================
+        // ШАБЛОН: ГЕНЕРАТОР СТРУКТУРЫ С КАРТИНКИ (ПСЕВДОГРАФИКА)
+        // ==========================================
+        function loadPsevdographicsTemplate() {
+            clearWorkspace();
+
+            // Координаты колонок (Слева направо: Сырье -> Лазер/Резка -> Сборка -> Финальная упаковка)
+            const col1 = 50;   // Сырье
+            const col2 = 350;  // Лазер (Резка)
+            const col3 = 650;  // Сборка деталей
+            const col4 = 1000; // Финал (Упаковка)
+
+            // Ветка 1: PSPENOPL1
+            addBlock(col1, 50, { id: 'raw_penoplast_1', name: 'Пенопласт 20мм (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада' });
+            addBlock(col2, 50, { id: 'laser_penopl1', name: 'PSPENOPL1 (Лазерная резка)', workshop: 'Laser', operation: 'Резка лазером' });
+            addBlock(col3, 50, { id: 'assembly_penopl1', name: 'PSPENOPL1_нарезанный (Сборка)', workshop: 'Assembly', operation: 'Выемка и очистка' });
+
+            // Ветка 2: PSPENOPL2
+            addBlock(col1, 230, { id: 'raw_penoplast_2', name: 'Пенопласт 20мм (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада' });
+            addBlock(col2, 230, { id: 'laser_penopl2', name: 'PSPENOPL2 (Лазерная резка)', workshop: 'Laser', operation: 'Резка лазером' });
+            addBlock(col3, 230, { id: 'assembly_penopl2', name: 'PSPENOPL2_нарезанный (Сборка)', workshop: 'Assembly', operation: 'Выемка и очистка' });
+
+            // Ветка 3: PSPENOPL3
+            addBlock(col1, 410, { id: 'raw_penoplast_3', name: 'Пенопласт 20мм (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада' });
+            addBlock(col2, 410, { id: 'laser_penopl3', name: 'PSPENOPL3 (Лазерная резка)', workshop: 'Laser', operation: 'Резка лазером' });
+            addBlock(col3, 410, { id: 'assembly_penopl3', name: 'PSPENOPL3_нарезанный (Сборка)', workshop: 'Assembly', operation: 'Выемка и очистка' });
+
+            // Ветка 4: PSHANDLE
+            addBlock(col1, 590, { id: 'raw_carton_3mm', name: 'Картон 3мм (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада' });
+            addBlock(col2, 590, { id: 'laser_handle', name: 'PSHANDLE (Лазерная резка)', workshop: 'Laser', operation: 'Резка лазером' });
+            addBlock(col3, 590, { id: 'assembly_handle', name: 'PSHANDLE_нарезанный (Сборка)', workshop: 'Assembly', operation: 'Выемка и зачистка' });
+
+            // Ветка 5: Коробка Пиратский Корабль (Прямая поставка на сборку)
+            addBlock(col1, 770, { id: 'raw_pirate_box', name: 'Коробка “Пиратский Корабль” (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада' });
+            addBlock(col3, 770, { id: 'assembly_pirate_box', name: 'Коробка “Пиратский Корабль”_собранная', workshop: 'Assembly', operation: 'Сборка и фальцовка коробки' });
+
+            // ФИНАЛ: Транспортная упаковка
+            addBlock(col4, 410, { id: 'transport_package', name: 'Транспортная упаковка', workshop: 'Assembly', operation: 'Финальная укладка ложементов и деталей в коробку' });
+
+            // Прописываем связи
+            connections = [
+                // Ветка 1
+                { from: 'raw_penoplast_1', to: 'laser_penopl1' },
+                { from: 'laser_penopl1', to: 'assembly_penopl1' },
+                { from: 'assembly_penopl1', to: 'transport_package' },
+
+                // Ветка 2
+                { from: 'raw_penoplast_2', to: 'laser_penopl2' },
+                { from: 'laser_penopl2', to: 'assembly_penopl2' },
+                { from: 'assembly_penopl2', to: 'transport_package' },
+
+                // Ветка 3
+                { from: 'raw_penoplast_3', to: 'laser_penopl3' },
+                { from: 'laser_penopl3', to: 'assembly_penopl3' },
+                { from: 'assembly_penopl3', to: 'transport_package' },
+
+                // Ветка 4
+                { from: 'raw_carton_3mm', to: 'laser_handle' },
+                { from: 'laser_handle', to: 'assembly_handle' },
+                { from: 'assembly_handle', to: 'transport_package' },
+
+                // Ветка 5
+                { from: 'raw_pirate_box', to: 'assembly_pirate_box' },
+                { from: 'assembly_pirate_box', to: 'transport_package' }
+            ];
+
+            drawConnections();
+        }
+    </script>
+</body>
+</html>

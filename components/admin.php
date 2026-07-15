@@ -1,4 +1,5 @@
 <?php
+// components/admin.php
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -8,12 +9,9 @@ if (!isset($_SESSION['user']) || ($_SESSION['user']['role'] !== 'admin' && $_SES
     exit;
 }
 
-if (!defined('STOCKS_FILE')) {
-    define('STOCKS_FILE', 'data/stocks.json');
-}$db_data = load_json(STOCKS_FILE);
+$db_data = load_json(STOCKS_FILE);
 $all_items = $db_data['items'] ?? [];
 
-// Определяем, какой цех сейчас фильтруем в админке
 $current_db_id = isset($_GET['db']) ? (int)$_GET['db'] : 1;
 if (!array_key_exists($current_db_id, $WORKSHOPS_DB)) {
     $current_db_id = 1;
@@ -22,7 +20,20 @@ if (!array_key_exists($current_db_id, $WORKSHOPS_DB)) {
 $admin_error = '';
 $admin_success = '';
 
-// Обработка действий (Добавление, Изменение, Удаление)
+// === ОБРАБОТЧИК КОРРЕКТИРОВКИ ОРДЕРОВ (orders.json) ===
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_orders_json'])) {
+    $raw_json = $_POST['orders_json_content'] ?? '';
+    $decoded = json_decode($raw_json, true);
+    
+    if (json_last_error() === JSON_ERROR_NONE) {
+        save_json(ERP_DIR . '/orders.json', $decoded);
+        $admin_success = "✅ Файл orders.json успешно перезаписан!";
+    } else {
+        $admin_error = "🚨 Ошибка валидации JSON: " . json_last_error_msg();
+    }
+}
+
+// === ОБРАБОТЧИК СКЛАДСКИХ ДЕЙСТВИЙ ===
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_action'])) {
     $action = $_POST['admin_action'];
     
@@ -33,7 +44,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_action'])) {
         
         if (!empty($item_name)) {
             if ($edit_id > 0) {
-                // Режим РЕДАКТИРОВАНИЯ существующего элемента
                 foreach ($all_items as &$item) {
                     if ((int)$item['id'] === $edit_id) {
                         $item['name'] = $item_name;
@@ -43,7 +53,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_action'])) {
                 }
                 $admin_success = "Позиция обновлена.";
             } else {
-                // Режим ДОБАВЛЕНИЯ нового элемента
                 $max_id = 0;
                 foreach ($all_items as $item) {
                     if ((int)$item['id'] > $max_id) $max_id = (int)$item['id'];
@@ -74,19 +83,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_action'])) {
             $db_data['items'] = array_values($filtered_items);
             save_json(STOCKS_FILE, $db_data);
             $admin_success = "Позиция удалена из базы.";
-            $all_items = $filtered_items; // обновляем локальную копию
+            $all_items = $filtered_items;
         }
     }
 }
 
-// Фильтруем элементы для вывода в таблицу текущего цеха
+// Загружаем текущий orders.json для текстового редактора в админке
+$orders_raw = file_get_contents(ERP_DIR . '/orders.json') ?: '[]';
 $filtered_admin_items = array_filter($all_items, function($item) use ($current_db_id) {
     return (int)($item['workshop_id'] ?? 0) === $current_db_id;
 });
 ?>
 
 <div class="admin-wrapper">
-    <h2>🗄️ Управление базой данных склада</h2>
+    <h2>🗄️ Администрирование системы</h2>
     
     <?php if (!empty($admin_error)): ?>
         <div class="alert-card danger" style="padding:10px; margin-bottom:15px;"><?php echo htmlspecialchars($admin_error); ?></div>
@@ -95,6 +105,16 @@ $filtered_admin_items = array_filter($all_items, function($item) use ($current_d
         <div class="alert-card good" style="padding:10px; margin-bottom:15px;"><?php echo htmlspecialchars($admin_success); ?></div>
     <?php endif; ?>
 
+    <!-- РЕДАКТОР ORDERS.JSON -->
+    <div class="card" style="margin-bottom: 25px;">
+        <h3>📋 Редактирование ордеров (orders.json)</h3>
+        <form method="POST" action="">
+            <textarea name="orders_json_content" style="width: 100%; height: 250px; font-family: monospace; background: #1c1c1f; color: #4ade80; border: 1px solid var(--border-color); padding: 12px; border-radius: 8px; font-size: 13px;"><?php echo htmlspecialchars($orders_raw); ?></textarea>
+            <button type="submit" name="save_orders_json" class="btn btn-success" style="margin-top: 10px;">💾 Сохранить изменения в orders.json</button>
+        </form>
+    </div>
+
+    <!-- УПРАВЛЕНИЕ НОМЕНКЛАТУРОЙ ЦЕХОВ -->
     <div class="db-selector-container card">
         <label for="db-select">Выбранный цех для редактирования:</label>
         <select id="db-select" style="margin-bottom:0;" onchange="location.href='index.php?db=' + this.value;">
@@ -111,7 +131,7 @@ $filtered_admin_items = array_filter($all_items, function($item) use ($current_d
         </select>
     </div>
 
-    <div class="admin-grid-layout">
+    <div class="admin-grid-layout" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
         <div class="card">
             <h3 id="form-title">➕ Добавить деталь</h3>
             <form method="POST" action="index.php?db=<?php echo $current_db_id; ?>" id="admin-editor-form">
@@ -124,7 +144,7 @@ $filtered_admin_items = array_filter($all_items, function($item) use ($current_d
                 <label>Количество на складе (шт):</label>
                 <input type="number" name="item_count" id="form_item_count" required value="0" min="0">
                 
-                <div style="display:flex; gap:10px;">
+                <div style="display:flex; gap:10px; margin-top: 10px;">
                     <button type="submit" class="btn btn-success" style="flex:1;">Сохранить</button>
                     <button type="button" class="btn" id="reset-form-btn" style="display:none; background:#232326;" onclick="resetAdminForm()">Отмена</button>
                 </div>
@@ -138,7 +158,7 @@ $filtered_admin_items = array_filter($all_items, function($item) use ($current_d
                     <thead>
                         <tr>
                             <th style="width:50px;">ID</th>
-                            <th>Название детали</th>
+                            <th>Название</th>
                             <th>Остаток</th>
                             <th style="text-align:right;">Действия</th>
                         </tr>
@@ -151,7 +171,7 @@ $filtered_admin_items = array_filter($all_items, function($item) use ($current_d
                                     <td><strong><?php echo htmlspecialchars($item['name']); ?></strong></td>
                                     <td><span class="count-highlight"><?php echo (int)$item['qty']; ?> шт.</span></td>
                                     <td style="text-align:right;">
-                                        <div class="actions-flex" style="justify-content: flex-end; gap:5px;">
+                                        <div class="actions-flex" style="display: flex; justify-content: flex-end; gap:5px;">
                                             <button class="btn-mini btn-edit" title="Редактировать" 
                                                     onclick="prepareEdit('<?php echo $id; ?>', '<?php echo addslashes($item['name']); ?>', '<?php echo (int)$item['qty']; ?>')">✏️</button>
                                             

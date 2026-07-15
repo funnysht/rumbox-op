@@ -1,4 +1,5 @@
 <?php
+// components/history.php
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -15,7 +16,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     foreach ($all_logs as &$log) {
         if (($log['time'] ?? '') === $log_time) {
-            // Железобетонная проверка на сервере: редактирует только автор
             if (($log['user'] ?? '') !== $current_username) {
                 $_SESSION['shift_error'] = "🚨 Ошибка безопасности: Вы не можете редактировать чужие записи!";
                 echo "<script>window.location.href='index.php';</script>";
@@ -23,29 +23,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             }
 
             $old_qty = (int)($log['qty'] ?? 0);
-            $qty_diff = $new_qty - $old_qty; // Разница, которую нужно доначислить/списать
+            $qty_diff = $new_qty - $old_qty;
 
-            // 1. Корректируем сам лог
             $log['qty'] = $new_qty;
             
-            // 2. Корректируем остаток в базе конкретного цеха
-            $ws_id = (int)($log['workshop'] ?? 0);
+            // Корректируем остаток в stocks.json
+            $stocks = load_json(STOCKS_FILE);
             $item_name = $log['item'] ?? '';
-            
-            if ($ws_id > 0 && isset($WORKSHOPS_DB[$ws_id]) && !empty($item_name)) {
-                $ws_db_file = $WORKSHOPS_DB[$ws_id]['db'];
-                $ws_items = load_json($ws_db_file);
-                
-                // Ищем позицию в цеху (учитываем как структуры-массивы, так и старый plain-формат)
-                if (isset($ws_items[$item_name])) {
-                    if (is_array($ws_items[$item_name])) {
-                        $ws_items[$item_name]['count'] = (int)($ws_items[$item_name]['count'] ?? 0) + $qty_diff;
-                    } else {
-                        $ws_items[$item_name] = (int)$ws_items[$item_name] + $qty_diff;
-                    }
-                    save_json($ws_db_file, $ws_items);
+            $ws_id = (int)($log['workshop'] ?? 0);
+
+            foreach ($stocks['items'] as &$item) {
+                if ($item['name'] === $item_name && (int)$item['workshop_id'] === $ws_id) {
+                    $item['qty'] = (int)$item['qty'] + $qty_diff;
+                    break;
                 }
             }
+            save_json(STOCKS_FILE, $stocks);
 
             $updated = true;
             break;
@@ -73,7 +66,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     foreach ($all_logs as $index => $log) {
         if (($log['time'] ?? '') === $log_time) {
-            // Удаляет только автор
             if (($log['user'] ?? '') !== $current_username) {
                 $_SESSION['shift_error'] = "🚨 Ошибка безопасности: Вы не можете удалять чужие записи!";
                 echo "<script>window.location.href='index.php';</script>";
@@ -88,27 +80,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     if ($log_to_delete_index !== -1) {
         $log = $all_logs[$log_to_delete_index];
         $old_qty = (int)($log['qty'] ?? 0);
-        $qty_diff = -$old_qty; // При удалении сдвиг равен -old_qty
+        $qty_diff = -$old_qty;
 
-        // Корректируем остаток в базе конкретного цеха
-        $ws_id = (int)($log['workshop'] ?? 0);
+        $stocks = load_json(STOCKS_FILE);
         $item_name = $log['item'] ?? '';
-        
-        if ($ws_id > 0 && isset($WORKSHOPS_DB[$ws_id]) && !empty($item_name)) {
-            $ws_db_file = $WORKSHOPS_DB[$ws_id]['db'];
-            $ws_items = load_json($ws_db_file);
-            
-            if (isset($ws_items[$item_name])) {
-                if (is_array($ws_items[$item_name])) {
-                    $ws_items[$item_name]['count'] = (int)($ws_items[$item_name]['count'] ?? 0) + $qty_diff;
-                } else {
-                    $ws_items[$item_name] = (int)$ws_items[$item_name] + $qty_diff;
-                }
-                save_json($ws_db_file, $ws_items);
+        $ws_id = (int)($log['workshop'] ?? 0);
+
+        foreach ($stocks['items'] as &$item) {
+            if ($item['name'] === $item_name && (int)$item['workshop_id'] === $ws_id) {
+                $item['qty'] = (int)$item['qty'] + $qty_diff;
+                break;
             }
         }
+        save_json(STOCKS_FILE, $stocks);
 
-        // Удаляем сам лог
         array_splice($all_logs, $log_to_delete_index, 1);
         save_json(HISTORY_FILE, $all_logs);
         
@@ -123,7 +108,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 }
 
 $logs = load_json(HISTORY_FILE);
-// Сортируем логи: новые сверху
 usort($logs, function($a, $b) {
     return strtotime($b['time'] ?? '') - strtotime($a['time'] ?? '');
 });
@@ -131,18 +115,6 @@ usort($logs, function($a, $b) {
 <div class="history-wrapper">
     <h2>📋 История операций (Логи)</h2>
     
-    <!-- Вывод FLASH-уведомлений, если вкладка открыта отдельно -->
-    <?php if (isset($_SESSION['shift_success'])): ?>
-        <div class="alert-card good" style="padding:12px; margin-bottom:15px; font-weight:bold;">
-            <?php echo htmlspecialchars($_SESSION['shift_success']); unset($_SESSION['shift_success']); ?>
-        </div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['shift_error'])): ?>
-        <div class="alert-card danger" style="padding:12px; margin-bottom:15px; font-weight:bold;">
-            <?php echo htmlspecialchars($_SESSION['shift_error']); unset($_SESSION['shift_error']); ?>
-        </div>
-    <?php endif; ?>
-
     <div class="mobile-table-scroll">
         <table class="table" style="width: 100%; border-collapse: collapse;">
             <thead>
@@ -174,11 +146,10 @@ usort($logs, function($a, $b) {
                             <td><strong><?php echo htmlspecialchars($log_user); ?></strong></td>
                             <td><span class="badge"><?php echo htmlspecialchars($ws_name); ?></span></td>
                             <td><?php echo htmlspecialchars($log['item'] ?? ''); ?></td>
-                            <td class="log-qty" style="color: <?php echo (($log['qty'] ?? 0) < 0) ? 'var(--danger)' : 'var(--success)'; ?>;">
+                            <td class="log-qty" style="color: <?php echo (($log['qty'] ?? 0) < 0) ? '#f87171' : '#4ade80'; ?>;">
                                 <?php echo ($log['qty'] ?? 0) > 0 ? '+' . $log['qty'] : $log['qty']; ?> шт.
                             </td>
                             <td>
-                                <!-- Три точки выводим ТОЛЬКО автору записи -->
                                 <?php if ($is_owner && !empty($log['time'])): ?>
                                     <div class="log-actions-dropdown">
                                         <button class="log-dots-btn" onclick="toggleLogMenu(event, this)">⋮</button>
@@ -220,7 +191,7 @@ usort($logs, function($a, $b) {
             <div class="form-group" style="margin-bottom: 20px;">
                 <label for="modal-log-qty" style="display: block; font-weight: bold; margin-bottom: 6px; font-size: 14px;">Новое количество (шт):</label>
                 <input type="number" name="new_qty" id="modal-log-qty" required style="margin-bottom: 0;">
-                <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">Указывайте со знаком минус (-), если это было списание/перемещение.</small>
+                <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">Указывайте со знаком минус (-), если это было списание.</small>
             </div>
             
             <div class="modal-actions" style="display: flex; gap: 10px; justify-content: flex-end;">
