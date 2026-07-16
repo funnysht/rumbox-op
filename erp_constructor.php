@@ -1,30 +1,51 @@
 <?php
 /**
- * ERP Конструктор Техкарт v3.0 (HTML5 + Zoom/Pan + AJAX-Импорт)
+ * ERP Конструктор Техкарт v3.1 (С динамическими цехами и сохранением layout.json)
  */
 
+$dataDir = __DIR__ . '/data';
 $storageDir = __DIR__ . '/db_json';
-$itemsFile = $storageDir . '/items.json';
-$routingsFile = $storageDir . '/routings.json';
+$workshopsFile = $dataDir . '/workshops.json'; // Твоя база цехов
+
+// Функция безопасного чтения JSON
+function load_json_db($file) {
+    if (!file_exists($file)) return [];
+    $content = file_get_contents($file);
+    return json_decode($content, true) ?: [];
+}
+
+// Загружаем цеха для передачи в JS
+$workshops = load_json_db($workshopsFile);
 
 // Обработка AJAX-запроса на сохранение данных
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['action'] === 'save_structure') {
     header('Content-Type: application/json');
     
+    // Проверяем, передано ли имя подпапки
+    $targetFolder = isset($_GET['folder']) ? trim($_GET['folder']) : '';
+    if (empty($targetFolder)) {
+        echo json_encode(['status' => 'error', 'message' => 'Не указано имя папки для сохранения']);
+        exit;
+    }
+
+    // Динамический путь к целевой папке структуры
+    $currentProjectDir = $storageDir . '/' . $targetFolder;
+
     $jsonData = file_get_contents('php://input');
     $data = json_decode($jsonData, true);
 
-    if (!$data || !isset($data['items']) || !isset($data['routings'])) {
-        echo json_encode(['status' => 'error', 'message' => 'Неверный формат данных']);
+    if (!$data || !isset($data['items']) || !isset($data['routings']) || !isset($data['layout'])) {
+        echo json_encode(['status' => 'error', 'message' => 'Неверный формат данных или отсутствует разметка']);
         exit;
     }
 
     try {
-        if (!is_dir($storageDir)) {
-            mkdir($storageDir, 0777, true);
+        // Создаем дерево директорий, включая подпапку структуры
+        if (!is_dir($currentProjectDir)) {
+            mkdir($currentProjectDir, 0777, true);
         }
 
-        // 1. Сохраняем номенклатуру (items.json)
+        // 1. Сохраняем номенклатуру (items.json) в подпапку
         $itemsData = [];
         foreach ($data['items'] as $item) {
             $itemsData[$item['id']] = [
@@ -34,9 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 'updated_at' => date('Y-m-d H:i:s')
             ];
         }
-        file_put_contents($itemsFile, json_encode($itemsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        file_put_contents($currentProjectDir . '/items.json', json_encode($itemsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
-        // 2. Сохраняем технологические карты (routings.json)
+        // 2. Сохраняем технологические карты (routings.json) в подпапку
         $routingsData = [];
         foreach ($data['routings'] as $route) {
             $routingsData[$route['product_id']] = [
@@ -52,9 +73,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 }, $route['input_items'])
             ];
         }
-        file_put_contents($routingsFile, json_encode($routingsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        file_put_contents($currentProjectDir . '/routings.json', json_encode($routingsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
-        echo json_encode(['status' => 'success', 'message' => 'Структура успешно записана в файлы!']);
+        // 3. Сохраняем визуальное расположение (layout.json) в подпапку
+        file_put_contents($currentProjectDir . '/layout.json', json_encode($data['layout'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        // 4. Инициализируем пустой orders.json, если его еще нет в этой папке
+        $ordersFile = $currentProjectDir . '/orders.json';
+        if (!file_exists($ordersFile)) {
+            file_put_contents($ordersFile, json_encode([], JSON_PRETTY_PRINT));
+        }
+
+        echo json_encode(['status' => 'success', 'message' => 'Структура успешно изолирована и сохранена!']);
     } catch (Exception $e) {
         echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
     }
@@ -65,12 +95,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>ERP Конструктор Техкарт v3.0 (С выбором типа)</title>
+    <title>ERP Конструктор Техкарт v3.1</title>
     <style>
         * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         body { margin: 0; background: #141419; color: #f5f5f5; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
         
-        /* Панель управления */
         header { background: #0b0b0e; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #2a2a35; z-index: 100; }
         header h1 { margin: 0; font-size: 1.1rem; color: #4caf50; }
         .controls { display: flex; gap: 10px; align-items: center; }
@@ -84,85 +113,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
         button.danger { background: #f44336; }
         button.danger:hover { background: #da190b; }
 
-        /* Внешний контейнер-окно для холста */
-        #viewport {
-            flex: 1;
-            position: relative;
-            overflow: hidden;
-            cursor: grab;
-            background-image: radial-gradient(#22222c 1px, transparent 1px);
-            background-size: 30px 30px;
-        }
+        #viewport { flex: 1; position: relative; overflow: hidden; cursor: grab; background-image: radial-gradient(#22222c 1px, transparent 1px); background-size: 30px 30px; }
         #viewport:active { cursor: grabbing; }
+        #workspace { position: absolute; width: 5000px; height: 4000px; top: 0; left: 0; transform-origin: 0 0; }
+        #svg-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 
-        /* Бесконечный холст, который мы будем сдвигать и зумить */
-        #workspace {
-            position: absolute;
-            width: 5000px;
-            height: 4000px;
-            top: 0;
-            left: 0;
-            transform-origin: 0 0; /* Масштабирование относительно левого верхнего угла */
-        }
-        
-        /* SVG подложка */
-        #svg-canvas {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            z-index: 1;
-        }
+        #zoom-badge { position: absolute; bottom: 20px; right: 20px; background: rgba(0,0,0,0.8); padding: 6px 12px; border-radius: 15px; font-size: 0.85rem; border: 1px solid #444; z-index: 99; pointer-events: none; }
 
-        /* Индикатор масштаба */
-        #zoom-badge {
-            position: absolute;
-            bottom: 20px;
-            right: 20px;
-            background: rgba(0,0,0,0.8);
-            padding: 6px 12px;
-            border-radius: 15px;
-            font-size: 0.85rem;
-            border: 1px solid #444;
-            z-index: 99;
-            pointer-events: none;
-        }
-
-        /* Стили блоков */
-        .node {
-            position: absolute;
-            width: 250px;
-            background: #1e1e26;
-            border: 2px solid #3e3e4f;
-            border-radius: 8px;
-            padding: 12px;
-            cursor: move;
-            z-index: 10;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-        }
+        .node { position: absolute; width: 250px; background: #1e1e26; border: 2px solid #3e3e4f; border-radius: 8px; padding: 12px; cursor: move; z-index: 10; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
         .node:hover { border-color: #4caf50; }
-        .node.selected { border-color: #2196f3; box-shadow: 0 4px 20px rgba(33, 150, 243, 0.4); }
         
         .node-header { font-weight: bold; margin-bottom: 8px; border-bottom: 1px solid #3e3e4f; padding-bottom: 6px; display: flex; justify-content: space-between; font-size: 0.85rem; color: #e0e0e0; }
         .node-body label { display: block; font-size: 0.7rem; color: #9e9eb0; margin-top: 8px; text-transform: uppercase; }
         .node-body input, .node-body select { width: 100%; background: #111115; border: 1px solid #3e3e4f; color: white; padding: 5px 8px; border-radius: 4px; font-size: 0.8rem; margin-top: 3px; outline: none; }
         
-        /* Разъемы */
-        .connector-dot {
-            width: 14px;
-            height: 14px;
-            background: #4caf50;
-            border-radius: 50%;
-            position: absolute;
-            right: -7px;
-            top: 50%;
-            transform: translateY(-50%);
-            cursor: pointer;
-            border: 3px solid #141419;
-            z-index: 11;
-        }
+        .connector-dot { width: 14px; height: 14px; background: #4caf50; border-radius: 50%; position: absolute; right: -7px; top: 50%; transform: translateY(-50%); cursor: pointer; border: 3px solid #141419; z-index: 11; }
         .connector-dot.input-dot { left: -7px; right: auto; background: #2196f3; }
         .connector-dot:hover { transform: translateY(-50%) scale(1.4); }
     </style>
@@ -203,41 +168,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
         let connections = [];
         let activeConnectionSource = null;
 
-        // Переменные зума и панорамирования холста
         let scale = 1.0;
         let panX = 0;
         let panY = 0;
         let isPanning = false;
         let startX, startY;
 
+        // Передаем динамический список цехов из PHP в JavaScript
+        const workshopsDb = <?php echo json_encode($workshops); ?>;
+
         // ==========================================
-        // ЛОГИКА ZOOM & PAN (Камера)
+        // ЛОГИКА ZOOM & PAN
         // ==========================================
         viewport.addEventListener('wheel', (e) => {
             e.preventDefault();
             const zoomSpeed = 0.08;
-            
             const rect = viewport.getBoundingClientRect();
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
-
             const canvasX = (mouseX - panX) / scale;
             const canvasY = (mouseY - panY) / scale;
 
-            if (e.deltaY < 0) {
-                scale = Math.min(scale + zoomSpeed, 2.5);
-            } else {
-                scale = Math.max(scale - zoomSpeed, 0.2);
-            }
+            if (e.deltaY < 0) scale = Math.min(scale + zoomSpeed, 2.5);
+            else scale = Math.max(scale - zoomSpeed, 0.2);
 
             panX = mouseX - canvasX * scale;
             panY = mouseY - canvasY * scale;
-
             updateTransform();
         });
 
         viewport.addEventListener('mousedown', (e) => {
-            if (e.target === viewport || e.target === workspace || e.target === svgCanvas || e.button === 1) {
+            if (e.target === viewport || e.target === workspace || e.target === svgCanvas) {
                 isPanning = true;
                 startX = e.clientX - panX;
                 startY = e.clientY - panY;
@@ -251,18 +212,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             updateTransform();
         });
 
-        window.addEventListener('mouseup', () => {
-            isPanning = false;
-        });
+        window.addEventListener('mouseup', () => { isPanning = false; });
 
         function updateTransform() {
             workspace.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
             zoomBadge.textContent = `Масштаб: ${Math.round(scale * 100)}%`;
         }
 
-
         // ==========================================
-        // УПРАВЛЕНИЕ БЛОКАМИ И СВЯЗЯМИ
+        // ДИНАМИЧЕСКИЕ ЦЕХА И БЛОКИ
         // ==========================================
         function addBlock(x = 100, y = 100, data = null) {
             blockCount++;
@@ -272,16 +230,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             node.id = id;
             node.style.left = `${x}px`;
             node.style.top = `${y}px`;
-
+        
             const nameVal = data ? data.name : `Деталь ${blockCount}`;
-            const workshopVal = data ? data.workshop : 'Laser';
-            const opVal = data ? data.operation : 'Резка лазером';
-            const typeVal = data ? data.type : 'semi'; // По умолчанию полуфабрикат
-
+            const workshopVal = data ? data.workshop : ''; 
+            const opVal = data ? data.operation : 'Операция';
+            const typeVal = data ? data.type : 'semi';
+            // Новое: коэффициент выхода (дефолт 1.0)
+            const outRatioVal = data && data.output_ratio !== undefined ? data.output_ratio : 1.0;
+        
+            let workshopOptions = '';
+            if (Array.isArray(workshopsDb)) {
+                workshopsDb.forEach(ws => {
+                    const isSelected = (workshopVal === ws.name || workshopVal === ws.id) ? 'selected' : '';
+                    workshopOptions += `<option value="${ws.name}" ${isSelected}>${ws.name}</option>`;
+                });
+            }
+        
             node.innerHTML = `
                 <div class="node-header">
-                    <span>ID: ${id}</span>
-                    <span style="color: #f44336; cursor: pointer;" onclick="deleteBlock('${id}')">✕</span>
+                    <div style="display: flex; align-items: center; gap: 5px;">
+                        <span style="font-size: 0.7rem; color: #9e9eb0;">ID:</span>
+                        <input type="text" class="node-id-input" value="${id}" 
+                               style="width: 120px; background: #111115; border: 1px solid #444; color: #4caf50; padding: 2px 5px; border-radius: 3px; font-size: 0.8rem; font-weight: bold;"
+                               onchange="updateNodeId('${id}', this.value)">
+                    </div>
+                    <span style="color: #f44336; cursor: pointer; padding-left: 5px;" onclick="deleteBlock('${id}')">✕</span>
                 </div>
                 <div class="node-body">
                     <label>Название детали/узла</label>
@@ -293,33 +266,82 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                         <option value="semi" ${typeVal === 'semi' ? 'selected' : ''}>Полуфабрикат (semi)</option>
                         <option value="finished" ${typeVal === 'finished' ? 'selected' : ''}>Готовая продукция (finished)</option>
                     </select>
-
+        
                     <label>Цех обработки</label>
                     <select class="node-workshop">
-                        <option value="Laser" ${workshopVal === 'Laser' ? 'selected' : ''}>Лазерный цех</option>
-                        <option value="Assembly" ${workshopVal === 'Assembly' ? 'selected' : ''}>Сборочный цех</option>
-                        <option value="Warehouse" ${workshopVal === 'Warehouse' ? 'selected' : ''}>Склад (Сырье)</option>
+                        ${workshopOptions}
                     </select>
-
+        
                     <label>Операция</label>
                     <input type="text" class="node-op" value="${opVal}">
+        
+                    <!-- НОВОЕ: Нормативы количества -->
+                    <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #444;">
+                        <label style="color: #ffb74d;">Выход за 1 цикл (шт):</label>
+                        <input type="number" step="any" class="node-out-ratio" value="${outRatioVal}" style="width: 100%; box-sizing: border-box;">
+                    </div>
+        
+                    <!-- Контейнер для динамического расхода входящих материалов -->
+                    <div class="inputs-qty-container" style="margin-top: 5px;"></div>
                 </div>
-                <div class="connector-dot output-dot" onclick="handleConnectClick('${id}', 'out')"></div>
-                <div class="connector-dot input-dot" onclick="handleConnectClick('${id}', 'in')"></div>
+                <div class="connector-dot output-dot" onclick="handleConnectClick(this.closest('.node').id, 'out')"></div>
+                <div class="connector-dot input-dot" onclick="handleConnectClick(this.closest('.node').id, 'in')"></div>
             `;
-
+        
             workspace.appendChild(node);
             makeDraggable(node);
+            
+            // Если мы загрузили данные из файла, сразу отрисуем сохраненные нормы расхода
+            if (data && data.input_items) {
+                renderInputQtyFields(node, data.input_items);
+            }
+        
             drawConnections();
         }
 
+		function renderInputQtyFields(node, savedInputs = null) {
+		    const container = node.querySelector('.inputs-qty-container');
+		    const nodeId = node.id;
+		    
+		    // Находим все ID блоков, от которых идут стрелки в текущий блок
+		    const incomingLinks = connections.filter(c => c.to === nodeId).map(c => c.from);
+		    
+		    if (incomingLinks.length === 0) {
+		        container.innerHTML = '';
+		        return;
+		    }
+		
+		    let html = '<label style="color: #4fc3f7; margin-top: 5px; display:block;">Расход на 1 ед. выхода:</label>';
+		    
+		    incomingLinks.forEach(sourceId => {
+		        // Проверяем, было ли уже сохранено значение для этого ресурса
+		        let qty = 1.0;
+		        if (savedInputs) {
+		            const found = savedInputs.find(i => i.item_id === sourceId);
+		            if (found) qty = found.qty_per_unit;
+		        } else {
+		            // Если функция вызвана интерактивно после создания стрелки, поищем старое введенное значение в DOM
+		            const oldInput = container.querySelector(`[data-source-id="${sourceId}"]`);
+		            if (oldInput) qty = oldInput.value;
+		        }
+		
+		        html += `
+		            <div style="display: flex; align-items: center; gap: 5px; margin-bottom: 3px;">
+		                <span style="font-size: 0.75rem; color: #aaa; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; width: 80px;" title="${sourceId}">${sourceId}:</span>
+		                <input type="number" step="any" data-source-id="${sourceId}" class="node-input-qty" value="${qty}" 
+		                       style="flex: 1; background: #1a1a24; border: 1px solid #555; color: #fff; padding: 2px 5px; font-size: 0.75rem; border-radius: 3px;">
+		            </div>
+		        `;
+		    });
+		
+		    container.innerHTML = html;
+		}
+        
         function makeDraggable(el) {
             let startDragX = 0, startDragY = 0;
-            
             el.onmousedown = (e) => {
                 if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.classList.contains('connector-dot')) return;
                 e.preventDefault();
-                
                 startDragX = e.clientX;
                 startDragY = e.clientY;
 
@@ -327,20 +349,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                     ev.preventDefault();
                     const dx = (ev.clientX - startDragX) / scale;
                     const dy = (ev.clientY - startDragY) / scale;
-
                     el.style.left = (el.offsetLeft + dx) + "px";
                     el.style.top = (el.offsetTop + dy) + "px";
-
                     startDragX = ev.clientX;
                     startDragY = ev.clientY;
-                    
                     drawConnections();
                 };
-
-                document.onmouseup = () => {
-                    document.onmousemove = null;
-                    document.onmouseup = null;
-                };
+                document.onmouseup = () => { document.onmousemove = null; document.onmouseup = null; };
             };
         }
 
@@ -372,7 +387,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
 
                 const fromX = fromEl.offsetLeft + fromEl.offsetWidth;
                 const fromY = fromEl.offsetTop + (fromEl.offsetHeight / 2);
-
                 const toX = toEl.offsetLeft;
                 const toY = toEl.offsetTop + (toEl.offsetHeight / 2);
 
@@ -390,8 +404,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                     connections = connections.filter(c => !(c.from === conn.from && c.to === conn.to));
                     drawConnections();
                 };
-
                 svgCanvas.appendChild(path);
+            });
+            document.querySelectorAll('.node').forEach(node => {
+                renderInputQtyFields(node);
             });
         }
 
@@ -409,51 +425,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
         }
 
         // ==========================================
-        // AJAX ИМПОРТ И СОХРАНЕНИЕ В БАЗУ ERP
+        // ИМПОРТ И СОХРАНЕНИЕ СТРУКТУРЫ + LAYOUT
         // ==========================================
         function saveToServer() {
-            const payload = {
-                items: [],
-                routings: []
-            };
-
             const nodes = document.querySelectorAll('.node');
             if (nodes.length === 0) {
                 alert("Холст пуст! Нечего сохранять.");
                 return;
             }
-
+        
+            let folderName = prompt("Введите название папки для сохранения этой структуры:");
+            if (folderName === null) return;
+            folderName = folderName.trim().replace(/[\/\\?%*:|"<>\s]/g, '_');
+        
+            if (!folderName) {
+                alert("Имя папки не может быть пустым!");
+                return;
+            }
+        
+            const payload = {
+                items: [],
+                routings: [],
+                layout: {} 
+            };
+        
+            const warehouseWorkshops = ["Склад приёмки", "Склад Готовой Продукции"];
+        
             nodes.forEach(n => {
                 const id = n.id;
                 const name = n.querySelector('.node-name').value;
-                const itemType = n.querySelector('.node-type').value; // Берем тип прямо из нового селектора
+                const itemType = n.querySelector('.node-type').value;
                 const workshop = n.querySelector('.node-workshop').value;
                 const operation = n.querySelector('.node-op').value;
-
-                // Запись в номенклатуру (items)
-                payload.items.push({
-                    id: id,
-                    name: name,
-                    type: itemType
-                });
-
-                // Если это производственная операция, то пишем её в техкарты (routings)
-                if (workshop !== 'Warehouse') {
-                    const incomingLinks = connections.filter(c => c.to === id).map(c => c.from);
+                
+                // Читаем новые коэффициенты
+                const outputRatio = parseFloat(n.querySelector('.node-out-ratio').value) || 1.0;
+        
+                payload.items.push({ id: id, name: name, type: itemType });
+        
+                payload.layout[id] = {
+                    x: parseInt(n.style.left) || 0,
+                    y: parseInt(n.style.top) || 0
+                };
+        
+                if (!warehouseWorkshops.includes(workshop)) {
+                    // Собираем все заполненные нормы расхода сырья для этого блока
+                    const inputItems = [];
+                    n.querySelectorAll('.node-input-qty').forEach(input => {
+                        inputItems.push({
+                            item_id: input.getAttribute('data-source-id'),
+                            qty_per_unit: parseFloat(input.value) || 1.0
+                        });
+                    });
+        
                     payload.routings.push({
                         product_id: id,
                         workshop: workshop,
                         operation: operation,
-                        output_ratio: 1.0,
-                        input_items: incomingLinks.map(sourceId => ({
-                            item_id: sourceId,
-                            qty_per_unit: 1.0
-                        }))
+                        output_ratio: outputRatio, // Улетает на сервер
+                        input_items: inputItems    // Улетает на сервер со своими коэффициентами
                     });
                 }
             });
-
-            fetch('?action=save_structure', {
+        
+            fetch(`?action=save_structure&folder=${encodeURIComponent(folderName)}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -461,67 +496,76 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             .then(res => res.json())
             .then(data => {
                 if (data.status === 'success') {
-                    alert('🎉 Данные успешно сохранены в db_json/items.json и db_json/routings.json!');
+                    alert(`🎉 Структура успешно сохранена в db_json/${folderName}/`);
                 } else {
-                    alert('❌ Ошибка сервера: ' + data.message);
+                    alert('❌ Ошибка: ' + data.message);
                 }
             })
-            .catch(err => {
-                alert('❌ Сетевая ошибка при сохранении: ' + err);
-            });
+            .catch(err => alert('❌ Сетевая ошибка: ' + err));
         }
-
-        // Заготовка структуры упаковки из ТЗ с явными типами
+        // Шаблон адаптирован под новые названия цехов
         function loadDefaultTemplate() {
             clearWorkspace();
+            const col1 = 100, col2 = 450, col3 = 800, col4 = 1200;
 
-            const col1 = 100;
-            const col2 = 450;
-            const col3 = 800;
-            const col4 = 1200;
+            addBlock(col1, 50, { id: 'raw_penoplast_1', name: 'Пенопласт 20мм (сырой)', workshop: 'Склад приёмки', operation: 'Выдача со склада', type: 'raw' });
+            addBlock(col2, 50, { id: 'laser_penopl1', name: 'PSPENOPL1 (Резка)', workshop: 'Лазерная резка', operation: 'Резка лазером', type: 'semi' });
+            addBlock(col3, 50, { id: 'assembly_penopl1', name: 'PSPENOPL1 (Сборка)', workshop: 'Сборка', operation: 'Сборка и выемка', type: 'semi' });
 
-            addBlock(col1, 50, { id: 'raw_penoplast_1', name: 'Пенопласт 20мм (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада', type: 'raw' });
-            addBlock(col2, 50, { id: 'laser_penopl1', name: 'PSPENOPL1 (Лазерная резка)', workshop: 'Laser', operation: 'Резка лазером', type: 'semi' });
-            addBlock(col3, 50, { id: 'assembly_penopl1', name: 'PSPENOPL1_нарезанный (Сборка)', workshop: 'Assembly', operation: 'Сборка и выемка', type: 'semi' });
+            addBlock(col1, 230, { id: 'raw_penoplast_2', name: 'Пенопласт 20мм (сырой)', workshop: 'Склад приёмки', operation: 'Выдача со склада', type: 'raw' });
+            addBlock(col2, 230, { id: 'laser_penopl2', name: 'PSPENOPL2 (Резка)', workshop: 'Лазерная резка', operation: 'Резка лазером', type: 'semi' });
+            addBlock(col3, 230, { id: 'assembly_penopl2', name: 'PSPENOPL2 (Сборка)', workshop: 'Сборка', operation: 'Сборка и выемка', type: 'semi' });
 
-            addBlock(col1, 230, { id: 'raw_penoplast_2', name: 'Пенопласт 20мм (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада', type: 'raw' });
-            addBlock(col2, 230, { id: 'laser_penopl2', name: 'PSPENOPL2 (Лазерная резка)', workshop: 'Laser', operation: 'Резка лазером', type: 'semi' });
-            addBlock(col3, 230, { id: 'assembly_penopl2', name: 'PSPENOPL2_нарезанный (Сборка)', workshop: 'Assembly', operation: 'Сборка и выемка', type: 'semi' });
-
-            addBlock(col1, 410, { id: 'raw_penoplast_3', name: 'Пенопласт 20мм (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада', type: 'raw' });
-            addBlock(col2, 410, { id: 'laser_penopl3', name: 'PSPENOPL3 (Лазерная резка)', workshop: 'Laser', operation: 'Резка лазером', type: 'semi' });
-            addBlock(col3, 410, { id: 'assembly_penopl3', name: 'PSPENOPL3_нарезанный (Сборка)', workshop: 'Assembly', operation: 'Сборка и выемка', type: 'semi' });
-
-            addBlock(col1, 590, { id: 'raw_carton_3mm', name: 'Картон 3мм (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада', type: 'raw' });
-            addBlock(col2, 590, { id: 'laser_handle', name: 'PSHANDLE (Лазерная резка)', workshop: 'Laser', operation: 'Резка лазером', type: 'semi' });
-            addBlock(col3, 590, { id: 'assembly_handle', name: 'PSHANDLE_нарезанный (Сборка)', workshop: 'Assembly', operation: 'Сборка и выемка', type: 'semi' });
-
-            addBlock(col1, 770, { id: 'raw_pirate_box', name: 'Коробка “Пиратский Корабль” (сырой)', workshop: 'Warehouse', operation: 'Выдача со склада', type: 'raw' });
-            addBlock(col3, 770, { id: 'assembly_pirate_box', name: 'Коробка “Пиратский Корабль”_собранная', workshop: 'Assembly', operation: 'Фальцовка и подготовка', type: 'semi' });
-
-            addBlock(col4, 410, { id: 'transport_package', name: 'Транспортная упаковка', workshop: 'Assembly', operation: 'Финальная укладка', type: 'finished' });
+            addBlock(col4, 230, { id: 'transport_package', name: 'Транспортная упаковка', workshop: 'Склад Готовой Продукции', operation: 'Финальная укладка', type: 'finished' });
 
             connections = [
                 { from: 'raw_penoplast_1', to: 'laser_penopl1' },
                 { from: 'laser_penopl1', to: 'assembly_penopl1' },
                 { from: 'assembly_penopl1', to: 'transport_package' },
-
                 { from: 'raw_penoplast_2', to: 'laser_penopl2' },
                 { from: 'laser_penopl2', to: 'assembly_penopl2' },
-                { from: 'assembly_penopl2', to: 'transport_package' },
-
-                { from: 'raw_penoplast_3', to: 'laser_penopl3' },
-                { from: 'laser_penopl3', to: 'assembly_penopl3' },
-                { from: 'assembly_penopl3', to: 'transport_package' },
-
-                { from: 'raw_carton_3mm', to: 'laser_handle' },
-                { from: 'laser_handle', to: 'assembly_handle' },
-                { from: 'assembly_handle', to: 'transport_package' },
-
-                { from: 'raw_pirate_box', to: 'assembly_pirate_box' },
-                { from: 'assembly_pirate_box', to: 'transport_package' }
+                { from: 'assembly_penopl2', to: 'transport_package' }
             ];
-
+            drawConnections();
+        }
+        
+        //Обновление связей и ссылок при замене id
+        function updateNodeId(oldId, newId) {
+            newId = newId.trim().replace(/\s+/g, '_'); // Убираем пробелы, чтобы не ломать селекторы
+            
+            if (!newId) {
+                alert("ID не может быть пустым!");
+                document.getElementById(oldId).querySelector('.node-id-input').value = oldId;
+                return;
+            }
+            
+            if (document.getElementById(newId) && oldId !== newId) {
+                alert("Блок с таким ID уже существует!");
+                document.getElementById(oldId).querySelector('.node-id-input').value = oldId;
+                return;
+            }
+        
+            const node = document.getElementById(oldId);
+            if (!node) return;
+        
+            // Меняем ID самого DOM-элемента
+            node.id = newId;
+        
+            // Обновляем input, чтобы там было красивое отформатированное значение
+            const input = node.querySelector('.node-id-input');
+            input.value = newId;
+            input.setAttribute('onchange', `updateNodeId('${newId}', this.value)`);
+        
+            // Обновляем кнопку удаления, передавая новый ID
+            node.querySelector('.node-header span[onclick]').setAttribute('onclick', `deleteBlock('${newId}')`);
+        
+            // Перезаписываем связи, где участвовал этот блок
+            connections.forEach(conn => {
+                if (conn.from === oldId) conn.from = newId;
+                if (conn.to === oldId) conn.to = newId;
+            });
+        
+            // Перерисовываем стрелки
             drawConnections();
         }
     </script>

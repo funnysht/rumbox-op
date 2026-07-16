@@ -1,0 +1,100 @@
+{
+    "laser_penopl1": {
+        "product_id": "laser_penopl1",
+        "workshop": "Лазерная резка",
+        "operation": "Резка лазером",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_penoplast_1",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_penopl1": {
+        "product_id": "assembly_penopl1",
+        "workshop": "Сборка",
+        "operation": "Сборка и выемка",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_penopl1",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "laser_penopl2": {
+        "product_id": "laser_penopl2",
+        "workshop": "Лазерная резка",
+        "operation": "Резка лазером",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_penoplast_2",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_penopl2": {
+        "product_id": "assembly_penopl2",
+        "workshop": "Сборка",
+        "operation": "Сборка и выемка",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_penopl2",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "raw_penoplast_3": {
+        "product_id": "raw_penoplast_3",
+        "workshop": "Лазерная резка",
+        "operation": "Выдача со склада",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "laser_penoplast_3": {
+        "product_id": "laser_penoplast_3",
+        "workshop": "Лазерная резка",
+        "operation": "Резка лазером",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_penoplast_3",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_penopl3": {
+        "product_id": "assembly_penopl3",
+        "workshop": "Сборка",
+        "operation": "Сборка и вынимание",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_penoplast_3",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "raw_piratbox": {
+        "product_id": "raw_piratbox",
+        "workshop": "Сборка",
+        "operation": "Выдача со склада",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "assembly_piratbox": {
+        "product_id": "assembly_piratbox",
+        "workshop": "Сборка",
+        "operation": "Сборка",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_piratbox",
+                "qty_per_unit": 1
+            }
+        ]
+    }
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "1",
+    "name": "Сборка",
+    "db": "data/assembly.json"
+  },
+  {
+    "id": "2",
+    "name": "УФ Печать",
+    "db": "data/uv.json"
+  },
+  {
+    "id": "3",
+    "name": "3D Печать",
+    "db": "data/3d_print.json"
+  },
+  {
+    "id": "4",
+    "name": "Лазерная резка",
+    "db": "data/laser.json"
+  },
+  {
+    "id": "5",
+    "name": "Склад приёмки",
+    "db": "data/raw_warehouse.json"
+  },
+  {
+    "id": "6",
+    "name": "Склад Готовой Продукции",
+    "db": "data/fg_warehouse.json"
+  }
+]
