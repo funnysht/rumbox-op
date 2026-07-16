@@ -308,4 +308,34 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     text-transform: uppercase;
 }
 
+/* Фикс для страницы авторизации */
+.auth-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 20px;
+    background-color: var(--bg);
+    box-sizing: border-box;
+}
 
+.auth-card {
+    background-color: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 30px;
+    width: 100%;
+    max-width: 400px; /* Ограничиваем расползание полей */
+    box-sizing: border-box;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+.auth-card h2 {
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+.auth-card .btn {
+    width: 100%; /* Делаем кнопку входа на всю ширину формы */
+    margin-top: 8px;
+}

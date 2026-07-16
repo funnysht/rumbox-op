@@ -19,6 +19,147 @@ register_shutdown_function(function() {
 require_once 'config.php';
 require_once 'erp_core.php'; // Наше ядро ERP/MRP
 
+// ==========================================
+// ПЕРЕХВАТ AJAX-ЗАПРОСА КОНСТРУКТОРА
+// ==========================================
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['action'] === 'save_structure') {
+    header('Content-Type: application/json');
+    
+    $storageDir = __DIR__ . '/db_json';
+    $targetFolder = isset($_GET['folder']) ? trim($_GET['folder']) : '';
+    
+    if (empty($targetFolder)) {
+        echo json_encode(['status' => 'error', 'message' => 'Не указано имя папки для сохранения']);
+        exit;
+    }
+
+    $currentProjectDir = $storageDir . '/' . $targetFolder;
+    $jsonData = file_get_contents('php://input');
+    $data = json_decode($jsonData, true);
+
+    if (!$data || !isset($data['items']) || !isset($data['routings']) || !isset($data['layout'])) {
+        echo json_encode(['status' => 'error', 'message' => 'Неверный формат данных или отсутствует разметка']);
+        exit;
+    }
+
+    try {
+        if (!is_dir($currentProjectDir)) {
+            mkdir($currentProjectDir, 0777, true);
+        }
+
+        // 1. Сохраняем номенклатуру (items.json) в подпапку
+        $itemsData = [];
+        foreach ($data['items'] as $item) {
+            $itemsData[$item['id']] = [
+                'id' => $item['id'],
+                'name' => $item['name'],
+                'type' => $item['type'],
+                'updated_at' => date('Y-m-d H:i:s')
+            ];
+        }
+        file_put_contents($currentProjectDir . '/items.json', json_encode($itemsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        // 2. Сохраняем технологические карты (routings.json) в подпапку
+        $routingsData = [];
+        foreach ($data['routings'] as $route) {
+            $routingsData[$route['product_id']] = [
+                'product_id' => $route['product_id'],
+                'workshop' => $route['workshop'],
+                'operation' => $route['operation'],
+                'output_ratio' => (float)$route['output_ratio'],
+                'input_items' => array_map(function($input) {
+                    return [
+                        'item_id' => $input['item_id'],
+                        'qty_per_unit' => (float)$input['qty_per_unit']
+                    ];
+                }, $route['input_items'])
+            ];
+        }
+        file_put_contents($currentProjectDir . '/routings.json', json_encode($routingsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        // 3. Сохраняем визуальное расположение (layout.json) в подпапку
+        file_put_contents($currentProjectDir . '/layout.json', json_encode($data['layout'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        // 4. Инициализируем пустой orders.json, если его еще нет
+        $ordersFile = $currentProjectDir . '/orders.json';
+        if (!file_exists($ordersFile)) {
+            file_put_contents($ordersFile, json_encode([], JSON_PRETTY_PRINT));
+        }
+
+        echo json_encode(['status' => 'success', 'message' => 'Структура успешно изолирована и сохранена!']);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit;
+}
+// ==========================================
+// ПЕРЕХВАТ AJAX-ЗАПРОСА НА ЗАГРУЗКУ СТРУКТУРЫ
+// ==========================================
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'load_structure') {
+    header('Content-Type: application/json');
+    
+    $storageDir = __DIR__ . '/db_json';
+    $targetFolder = isset($_GET['folder']) ? trim($_GET['folder']) : '';
+    
+    // Защита: убираем символы перехода по директориям
+    $targetFolder = preg_replace('/[\/\\?%*:|"<>\s]/', '_', $targetFolder);
+    
+    if (empty($targetFolder)) {
+        echo json_encode(['status' => 'error', 'message' => 'Не указано имя папки для загрузки']);
+        exit;
+    }
+
+    $currentProjectDir = $storageDir . '/' . $targetFolder;
+
+    if (!is_dir($currentProjectDir)) {
+        echo json_encode(['status' => 'error', 'message' => 'Указанная папка со структурой не найдена']);
+        exit;
+    }
+
+    $itemsFile = $currentProjectDir . '/items.json';
+    $routingsFile = $currentProjectDir . '/routings.json';
+    $layoutFile = $currentProjectDir . '/layout.json';
+
+    try {
+        // Читаем файлы, если они существуют, декодируем их обратно в массивы
+        // Сбрасываем ключи ассоциативных массивов с помощью array_values, чтобы JS получил обычный массив []
+        $itemsData = file_exists($itemsFile) ? array_values(json_decode(file_get_contents($itemsFile), true) ?: []) : [];
+        $routingsData = file_exists($routingsFile) ? array_values(json_decode(file_get_contents($routingsFile), true) ?: []) : [];
+        $layoutData = file_exists($layoutFile) ? json_decode(file_get_contents($layoutFile), true) ?: (object)[] : (object)[];
+
+        echo json_encode([
+            'status' => 'success',
+            'data' => [
+                'items' => $itemsData,
+                'routings' => $routingsData,
+                'layout' => $layoutData
+            ]
+        ], JSON_UNESCAPED_UNICODE);
+    } catch (Exception $e) {
+        echo json_encode(['status' => 'error', 'message' => 'Ошибка при чтении файлов: ' . $e->getMessage()]);
+    }
+    exit;
+}
+// ==========================================
+// ОБРАБОТЧИК ВЫХОДА (LOGOUT)
+// ==========================================
+if (isset($_GET['logout']) && $_GET['logout'] == 1) {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    $_SESSION = array(); // Очищаем все переменные сессии
+    if (ini_get("session_use_cookies")) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000,
+            $params["path"], $params["domain"],
+            $params["secure"], $params["httponly"]
+        );
+    }
+    session_destroy(); // Уничтожаем сессию
+    header("Location: index.php"); // Перенаправляем на чистый URL
+    exit;
+}
+
 if (!isset($_SESSION['user'])): ?>
     <?php include 'components/auth.php'; ?>
 <?php else: 
@@ -48,6 +189,17 @@ if (!isset($_SESSION['user'])): ?>
     $db_data = load_json(STOCKS_FILE);
     $all_items = $db_data['items'] ?? [];
     $critical_limit = 15;
+
+    // Готовим список цехов для JS-конструктора. Берем его напрямую из системной базы данных $WORKSHOPS_DB
+    $workshops = [];
+    if (isset($WORKSHOPS_DB) && is_array($WORKSHOPS_DB)) {
+        foreach ($WORKSHOPS_DB as $wId => $wData) {
+            $workshops[] = [
+                'id' => $wId,
+                'name' => $wData['name']
+            ];
+        }
+    }
 ?>
 <!DOCTYPE html>
 <html lang="ru">
@@ -174,6 +326,7 @@ if (!isset($_SESSION['user'])): ?>
             <section id="admin" class="tab-content" style="display: none;">
                 <?php include 'components/admin.php'; ?>
             </section>
+            <!-- ТУТ ПОДКЛЮЧАЕТСЯ НАШ ОБНОВЛЕННЫЙ КОМПОНЕНТ КОНСТРУКТОРА -->
             <section id="constructor" class="tab-content" style="display: none;">
                 <?php include 'components/constructor.php'; ?>
             </section>

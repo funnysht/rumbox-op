@@ -3,7 +3,7 @@
         "id": 1,
         "name": "Наташа",
         "password": "123",
-        "current_workshop": 1,
+        "current_workshop": 2,
         "avatar": "🦊",
         "role": "admin"
     },
