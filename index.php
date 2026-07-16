@@ -20,6 +20,88 @@ require_once 'config.php';
 require_once 'erp_core.php'; // Наше ядро ERP/MRP
 
 // ==========================================
+// ОБРАБОТКА ДЕЙСТВИЙ ИЗ ORDERS_VIEW (ДО ВЫВОДА HTML)
+// ==========================================
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $dbJsonDir = __DIR__ . '/db_json';
+
+    // 1. Создание нового заказа
+    if (isset($_POST['create_new_order'])) {
+        $product_id = $_POST['product_id'] ?? '';
+        $quantity = (float)($_POST['quantity'] ?? 1);
+        $folder = $_POST['target_folder'] ?? '';
+
+        if ($folder && $product_id) {
+            try {
+                $core = new ProductionCore($dbJsonDir . '/' . $folder);
+                $order_id = 'ORD-' . strtoupper(uniqid());
+                $core->createProductionOrder($order_id, $product_id, $quantity);
+                header("Location: " . $_SERVER['PHP_SELF']);
+                exit;
+            } catch (Exception $e) {
+                $_SESSION['order_error'] = $e->getMessage();
+            }
+        }
+    }
+
+    // 2. Частичная сдача количества (Быстрая кнопка "Сдать")
+    if (isset($_POST['action_complete_task'])) {
+        $folder = $_POST['folder'] ?? '';
+        $order_id = $_POST['order_id'] ?? '';
+        $task_id = $_POST['task_id'] ?? '';
+        $qty = (float)($_POST['qty'] ?? 0);
+
+        if ($folder && $order_id && $task_id) {
+            try {
+                $core = new ProductionCore($dbJsonDir . '/' . $folder);
+                $core->completeTask($order_id, $task_id, $qty);
+                header("Location: " . $_SERVER['PHP_SELF']);
+                exit;
+            } catch (Exception $e) {
+                $_SESSION['order_error'] = $e->getMessage();
+            }
+        }
+    }
+
+    // 3. Корректировка количества из модалки
+    if (isset($_POST['action_update_qty'])) {
+        $folder = $_POST['folder'] ?? '';
+        $order_id = $_POST['order_id'] ?? '';
+        $task_id = $_POST['task_id'] ?? '';
+        $qty = (float)($_POST['qty'] ?? 0);
+
+        if ($folder && $order_id && $task_id) {
+            try {
+                $core = new ProductionCore($dbJsonDir . '/' . $folder);
+                $core->updateTaskProgress($order_id, $task_id, $qty);
+                header("Location: " . $_SERVER['PHP_SELF']);
+                exit;
+            } catch (Exception $e) {
+                $_SESSION['order_error'] = $e->getMessage();
+            }
+        }
+    }
+
+    // 4. Сброс прогресса операции из модалки
+    if (isset($_POST['action_reset_task'])) {
+        $folder = $_POST['folder'] ?? '';
+        $order_id = $_POST['order_id'] ?? '';
+        $task_id = $_POST['task_id'] ?? '';
+
+        if ($folder && $order_id && $task_id) {
+            try {
+                $core = new ProductionCore($dbJsonDir . '/' . $folder);
+                $core->resetTaskStatus($order_id, $task_id);
+                header("Location: " . $_SERVER['PHP_SELF']);
+                exit;
+            } catch (Exception $e) {
+                $_SESSION['order_error'] = $e->getMessage();
+            }
+        }
+    }
+}
+
+// ==========================================
 // ПЕРЕХВАТ AJAX-ЗАПРОСА КОНСТРУКТОРА
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['action'] === 'save_structure') {

@@ -1,6 +1,6 @@
 <?php
 /**
- * ERP/MRP Производственное Ядро v2.0 (Параллельный Граф)
+ * ERP/MRP Производственное Ядро v2.1 (Параллельный Граф)
  * Разработано специально под структуру из множества параллельных цехов и узлов сборки.
  */
 
@@ -125,6 +125,7 @@ class ProductionCore {
             'output_item_id' => $itemId,
             'output_item_name' => $itemMeta ? $itemMeta['name'] : $itemId,
             'qty_to_produce' => $neededQty,
+            'qty_produced' => 0.0, // Инициализируем прогресс нулем, чтобы UI не ругался на отсутствие ключа
             'depends_on' => [], // Сюда сложим ID задач, которые должны выполниться ДО этой
             'inputs' => []
         ];
@@ -191,9 +192,9 @@ class ProductionCore {
     // ==========================================
 
     /**
-     * Закрывает задачу в цеху и каскадно открывает те, что ждали её детали
+     * Сдача количества (в том числе частичная)
      */
-    public function completeTask(string $orderId, string $taskId): array {
+    public function completeTask(string $orderId, string $taskId, float $qty): array {
         if (!isset($this->orders[$orderId])) {
             throw new Exception("Заказ $orderId не найден.");
         }
@@ -204,34 +205,127 @@ class ProductionCore {
             throw new Exception("Задача $taskId не существует в этом заказе.");
         }
 
-        if ($order['tasks'][$taskId]['status'] !== 'READY') {
-            throw new Exception("Нельзя завершить задачу со статусом " . $order['tasks'][$taskId]['status']);
+        $task = &$order['tasks'][$taskId];
+
+        if ($task['status'] !== 'READY') {
+            throw new Exception("Нельзя сдать задачу со статусом " . $task['status']);
         }
 
-        // 1. Переводим текущую задачу в статус COMPLETED
-        $order['tasks'][$taskId]['status'] = 'COMPLETED';
+        // Накапливаем прогресс сданного
+        $currentProduced = (float)($task['qty_produced'] ?? 0);
+        $task['qty_produced'] = $currentProduced + $qty;
 
-        // 2. Сканируем весь граф заказа в поисках тех, кто зависел от этого шага
-        foreach ($order['tasks'] as &$task) {
-            if (in_array($taskId, $task['depends_on']) && $task['status'] === 'WAITING') {
-                
-                // Проверяем, ВСЕ ли блоки, впадающие в этот, завершены?
-                $allDependenciesDone = true;
-                foreach ($task['depends_on'] as $depId) {
-                    if ($order['tasks'][$depId]['status'] !== 'COMPLETED') {
-                        $allDependenciesDone = false;
-                        break;
-                    }
-                }
-
-                // Если все входящие стрелки закрыты — выводим задачу в READY (зеленая кнопка у мастера)
-                if ($allDependenciesDone) {
-                    $task['status'] = 'READY';
-                }
-            }
+        // Если план закрыт полностью — переводим в COMPLETED и пересчитываем граф дальше
+        if ($task['qty_produced'] >= $task['qty_to_produce']) {
+            $task['status'] = 'COMPLETED';
+            $this->recalculateGraphStatuses($order);
         }
 
         $this->save('orders');
         return $order;
+    }
+
+    /**
+     * Прямая корректировка сданного количества из модалки
+     */
+    public function updateTaskProgress(string $orderId, string $taskId, float $qty): array {
+        if (!isset($this->orders[$orderId])) {
+            throw new Exception("Заказ $orderId не найден.");
+        }
+
+        $order = &$this->orders[$orderId];
+        if (!isset($order['tasks'][$taskId])) {
+            throw new Exception("Задача $taskId не существует.");
+        }
+
+        $task = &$order['tasks'][$taskId];
+        $task['qty_produced'] = max(0.0, $qty);
+
+        // Если ручное количество покрывает план — закрываем шаг
+        if ($task['qty_produced'] >= $task['qty_to_produce']) {
+            $task['status'] = 'COMPLETED';
+        } else {
+            // Если уменьшили ниже плана — возвращаем её статус обратно в READY
+            $task['status'] = 'READY';
+        }
+
+        // Пересчитываем каскад зависимостей
+        $this->recalculateGraphStatuses($order);
+        $this->save('orders');
+        return $order;
+    }
+
+    /**
+     * Полный сброс прогресса и статуса операции
+     */
+    public function resetTaskStatus(string $orderId, string $taskId): array {
+        if (!isset($this->orders[$orderId])) {
+            throw new Exception("Заказ $orderId не найден.");
+        }
+
+        $order = &$this->orders[$orderId];
+        if (!isset($order['tasks'][$taskId])) {
+            throw new Exception("Задача $taskId не существует.");
+        }
+
+        // Сбрасываем сданное количество
+        $order['tasks'][$taskId]['qty_produced'] = 0.0;
+        
+        // Каскадный сброс статусов (все последующие связанные шаги переведутся обратно в WAITING)
+        $this->recalculateGraphStatuses($order);
+        $this->save('orders');
+        return $order;
+    }
+
+    /**
+     * Вспомогательный метод каскадного пересчета статусов графа
+     */
+    private function recalculateGraphStatuses(array &$order): void {
+        $changed = true;
+        $maxPasses = 15; // Запас проходов по цепочке для сложного графа
+        
+        while ($changed && $maxPasses-- > 0) {
+            $changed = false;
+            
+            foreach ($order['tasks'] as $id => &$task) {
+                $oldStatus = $task['status'];
+
+                // Если задача уже была помечена как COMPLETED, то при обычном расчете мы ее не трогаем,
+                // за исключением случая, когда одна из ее родительских задач была сброшена.
+                $hasIncompleteDependency = false;
+                if (!empty($task['depends_on'])) {
+                    foreach ($task['depends_on'] as $depId) {
+                        if (($order['tasks'][$depId]['status'] ?? '') !== 'COMPLETED') {
+                            $hasIncompleteDependency = true;
+                            break;
+                        }
+                    }
+                }
+
+                // Если у COMPLETED задачи вдруг сломалась зависимость (родителя сбросили) — откатываем её в WAITING
+                if ($oldStatus === 'COMPLETED' && $hasIncompleteDependency) {
+                    $task['status'] = 'WAITING';
+                    $changed = true;
+                    continue;
+                }
+
+                // Для всех остальных не-COMPLETED задач рассчитываем их штатный статус
+                if ($task['status'] !== 'COMPLETED') {
+                    if (empty($task['depends_on'])) {
+                        $task['status'] = 'READY';
+                    } else {
+                        if ($hasIncompleteDependency) {
+                            $task['status'] = 'WAITING';
+                        } else {
+                            $task['status'] = 'READY';
+                        }
+                    }
+
+                    if ($task['status'] !== $oldStatus) {
+                        $changed = true;
+                    }
+                }
+            }
+        }
     }
 }
