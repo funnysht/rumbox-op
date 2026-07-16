@@ -1,12 +1,12 @@
 <?php
 /**
- * ERP Конструктор Техкарт v3.2 (Компонент-вкладка)
+ * ERP Конструктор Техкарт v3.3 (С добавлением загрузки структур)
  */
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Защита прямого доступа: пускаем только админа
+// Защита прямого доступа
 $user_role = $_SESSION['user']['role'] ?? 'worker';
 $user_name = $_SESSION['user']['name'] ?? '';
 if ($user_role !== 'admin' && $user_name !== 'admin') {
@@ -16,6 +16,7 @@ if ($user_role !== 'admin' && $user_name !== 'admin') {
 
 $dataDir = __DIR__ . '/../data';
 $workshopsFile = $dataDir . '/workshops.json';
+$dbJsonDir = __DIR__ . '/../db_json'; // Путь к сохраненным структурам
 
 // Безопасное чтение реальной базы цехов
 $workshops = [];
@@ -23,13 +24,24 @@ if (file_exists($workshopsFile)) {
     $content = file_get_contents($workshopsFile);
     $workshops = json_decode($content, true) ?: [];
 }
+
+// Сканируем директорию db_json на наличие сохраненных папок для модалки
+$savedStructures = [];
+if (is_dir($dbJsonDir)) {
+    $dirs = scandir($dbJsonDir);
+    foreach ($dirs as $dir) {
+        if ($dir !== '.' && $dir !== '..' && is_dir($dbJsonDir . '/' . $dir)) {
+            $savedStructures[] = $dir;
+        }
+    }
+}
 ?>
 
 <style>
     .constructor-wrapper {
         display: flex;
         flex-direction: column;
-        height: 75vh; /* Фиксируем высоту внутри вкладки index.php */
+        height: 75vh;
         position: relative;
         overflow: hidden;
         background: #141419;
@@ -47,11 +59,14 @@ if (file_exists($workshopsFile)) {
         border-bottom: 2px solid #2a2a35;
         z-index: 10;
     }
+    .const-header-left { display: flex; align-items: center; gap: 15px; }
     .const-header h3 { margin: 0; font-size: 1rem; color: #4caf50; }
     .const-controls { display: flex; gap: 10px; align-items: center; }
     
     .const-btn { background: #4caf50; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; transition: 0.2s; font-size: 0.85rem; }
     .const-btn:hover { background: #45a049; }
+    .const-btn.load-btn { background: #ff9800; }
+    .const-btn.load-btn:hover { background: #e68a00; }
     .const-btn.save-btn { background: #2196f3; }
     .const-btn.save-btn:hover { background: #1e88e5; }
     .const-btn.danger { background: #f44336; }
@@ -74,11 +89,21 @@ if (file_exists($workshopsFile)) {
     .connector-dot { width: 14px; height: 14px; background: #4caf50; border-radius: 50%; position: absolute; right: -7px; top: 50%; transform: translateY(-50%); cursor: pointer; border: 3px solid #141419; z-index: 11; }
     .connector-dot.input-dot { left: -7px; right: auto; background: #2196f3; }
     .connector-dot:hover { transform: translateY(-50%) scale(1.4); }
+
+    /* Стиль для модального окна загрузки */
+    .const-modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; justify-content: center; align-items: center; }
+    .const-modal { background: #1e1e26; border: 2px solid #3e3e4f; border-radius: 8px; padding: 20px; width: 400px; box-shadow: 0 5px 25px rgba(0,0,0,0.8); color: #fff; }
+    .const-modal h4 { margin-top: 0; margin-bottom: 15px; color: #ff9800; font-size: 1.1rem; }
+    .const-modal select { width: 100%; background: #111115; border: 1px solid #444; color: white; padding: 8px; border-radius: 4px; font-size: 0.9rem; margin-bottom: 20px; outline: none; }
+    .const-modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 </style>
 
 <div class="constructor-wrapper">
     <div class="const-header">
-        <h3>🔨 Конструктор технологических карт</h3>
+        <div class="const-header-left">
+            <h3>🔨 Конструктор технологических карт</h3>
+            <button class="const-btn load-btn" onclick="openLoadModal()">📂 Загрузить структуру</button>
+        </div>
         <div class="const-controls">
             <button class="const-btn" onclick="addBlock()">➕ Добавить Блок</button>
             <button class="const-btn save-btn" onclick="saveStructureToServer()">💾 Сохранить структуру</button>
@@ -101,6 +126,27 @@ if (file_exists($workshopsFile)) {
     <div id="zoom-badge">Масштаб: 100%</div>
 </div>
 
+<!-- Модальное окно для выбора папки -->
+<div id="loadStructureModal" class="const-modal-overlay" onclick="closeLoadModal(event)">
+    <div class="const-modal" onclick="event.stopPropagation()">
+        <h4>📂 Выберите структуру для загрузки</h4>
+        <select id="structureFolderSelect">
+            <?php if (empty($savedStructures)): ?>
+                <option value="" disabled selected>Нет сохраненных структур в db_json/</option>
+            <?php else: ?>
+                <option value="" disabled selected>-- Выберите папку --</option>
+                <?php foreach ($savedStructures as $folder): ?>
+                    <option value="<?php echo htmlspecialchars($folder); ?>"><?php echo htmlspecialchars($folder); ?></option>
+                <?php endforeach; ?>
+            <?php endif; ?>  
+        </select>
+        <div class="const-modal-actions">
+            <button class="const-btn danger" onclick="closeLoadModal()">Отмена</button>
+            <button class="const-btn load-btn" onclick="loadStructureFromServer()">Загрузить</button>
+        </div>
+    </div>
+</div>
+
 <script>
 (function() {
     const viewport = document.getElementById('viewport');
@@ -120,6 +166,15 @@ if (file_exists($workshopsFile)) {
 
     // Передаем реальную базу цехов из PHP
     const workshopsDb = <?php echo json_encode($workshops); ?>;
+
+    // Модальное окно управление
+    window.openLoadModal = function() {
+        document.getElementById('loadStructureModal').style.display = 'flex';
+    };
+
+    window.closeLoadModal = function(e) {
+        document.getElementById('loadStructureModal').style.display = 'none';
+    };
 
     // ==========================================
     // ZOOM & PAN
@@ -181,11 +236,9 @@ if (file_exists($workshopsFile)) {
         const typeVal = data ? data.type : 'semi';
         const outRatioVal = data && data.output_ratio !== undefined ? data.output_ratio : 1.0;
     
-        // Строим селектор только из реальных данных workshops.json
         let workshopOptions = '';
         if (Array.isArray(workshopsDb) && workshopsDb.length > 0) {
             workshopsDb.forEach(ws => {
-                // Сверяем как по ID цеха, так и по названию на случай старых баз
                 const isSelected = (workshopVal == ws.id || workshopVal === ws.name) ? 'selected' : '';
                 workshopOptions += `<option value="${ws.id}" ${isSelected}>${ws.name}</option>`;
             });
@@ -368,35 +421,27 @@ if (file_exists($workshopsFile)) {
 
     window.updateNodeId = function(oldId, newId) {
         newId = newId.trim().replace(/\s+/g, '_');
-        
         if (!newId) {
             alert("ID не может быть пустым!");
             document.getElementById(oldId).querySelector('.node-id-input').value = oldId;
             return;
         }
-        
         if (document.getElementById(newId) && oldId !== newId) {
             alert("Блок с таким ID уже существует!");
             document.getElementById(oldId).querySelector('.node-id-input').value = oldId;
             return;
         }
-    
         const node = document.getElementById(oldId);
         if (!node) return;
-    
         node.id = newId;
-    
         const input = node.querySelector('.node-id-input');
         input.value = newId;
         input.setAttribute('onchange', `updateNodeId('${newId}', this.value)`);
-    
         node.querySelector('.node-header span[onclick]').setAttribute('onclick', `deleteBlock('${newId}')`);
-    
         connections.forEach(conn => {
             if (conn.from === oldId) conn.from = newId;
             if (conn.to === oldId) conn.to = newId;
         });
-    
         drawConnections();
     };
 
@@ -419,34 +464,19 @@ if (file_exists($workshopsFile)) {
             return;
         }
     
-        const payload = {
-            items: [],
-            routings: [],
-            layout: {} 
-        };
+        const payload = { items: [], routings: [], layout: {} };
     
         nodes.forEach(n => {
             const id = n.id;
             const name = n.querySelector('.node-name').value;
             const itemType = n.querySelector('.node-type').value;
-            const workshopId = n.querySelector('.node-workshop').value; // Содержит ID цеха
+            const workshopId = n.querySelector('.node-workshop').value;
             const operation = n.querySelector('.node-op').value;
             const outputRatio = parseFloat(n.querySelector('.node-out-ratio').value) || 1.0;
     
-            // СОХРАНЯЕМ id ЦЕХА в items.json (вместо текстового имени)
-            payload.items.push({ 
-                id: id, 
-                name: name, 
-                type: itemType,
-                workshop_id: workshopId 
-            });
+            payload.items.push({ id: id, name: name, type: itemType, workshop_id: workshopId });
+            payload.layout[id] = { x: parseInt(n.style.left) || 0, y: parseInt(n.style.top) || 0 };
     
-            payload.layout[id] = {
-                x: parseInt(n.style.left) || 0,
-                y: parseInt(n.style.top) || 0
-            };
-    
-            // Для технологических карт сохраняем связь по ID цеха
             const inputItems = [];
             n.querySelectorAll('.node-input-qty').forEach(input => {
                 inputItems.push({
@@ -457,7 +487,7 @@ if (file_exists($workshopsFile)) {
     
             payload.routings.push({
                 product_id: id,
-                workshop: workshopId, // Улетает числовой ID
+                workshop: workshopId,
                 operation: operation,
                 output_ratio: outputRatio,
                 input_items: inputItems
@@ -473,11 +503,88 @@ if (file_exists($workshopsFile)) {
         .then(data => {
             if (data.status === 'success') {
                 alert(`🎉 Структура успешно сохранена в db_json/${folderName}/`);
+                location.reload(); // Перезагрузим, чтобы папка появилась в списке загрузки
             } else {
                 alert('❌ Ошибка: ' + data.message);
             }
         })
         .catch(err => alert('❌ Сетевая ошибка: ' + err));
     };
+
+    // ==========================================
+    // ЗАГРУЗКА СТРУКТУРЫ (НОВОЕ)
+    // ==========================================
+    window.loadStructureFromServer = function() {
+        const folder = document.getElementById('structureFolderSelect').value;
+        if (!folder) {
+            alert("Выберите папку для загрузки!");
+            return;
+        }
+
+        fetch(`?action=get_structure&folder=${encodeURIComponent(folder)}`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'error') {
+                alert('❌ Ошибка загрузки: ' + data.message);
+                return;
+            }
+
+            // Полностью очищаем старый холст перед рендером
+            clearWorkspace();
+
+            const items = data.items || [];
+            const routings = data.routings || [];
+            const layout = data.layout || {};
+
+            // 1. Восстанавливаем блоки
+            items.forEach(item => {
+                const coords = layout[item.id] || { x: 100, y: 100 };
+                const route = routings.find(r => r.product_id === item.id) || {};
+
+                const blockData = {
+                    id: item.id,
+                    name: item.name,
+                    type: item.type,
+                    workshop: item.workshop_id || route.workshop || '', 
+                    operation: route.operation || '',
+                    output_ratio: route.output_ratio !== undefined ? route.output_ratio : 1.0,
+                    input_items: route.input_items || []
+                };
+
+                // Прокидываем максимальный счетчик, чтобы ID новых блоков не пересекались
+                const numericId = parseInt(item.id.replace('node_', ''));
+                if (!isNaN(numericId) && numericId > blockCount) {
+                    blockCount = numericId;
+                }
+
+                addBlock(coords.x, coords.y, blockData);
+            });
+
+            // 2. Восстанавливаем связи (connections)
+            routings.forEach(route => {
+                const toNodeId = route.product_id;
+                if (route.input_items && Array.isArray(route.input_items)) {
+                    route.input_items.forEach(input => {
+                        connections.push({
+                            from: input.item_id,
+                            to: toNodeId
+                        });
+                    });
+                }
+            });
+
+            // Перерисовываем связи и инпуты количеств
+            drawConnections();
+            closeLoadModal();
+            
+            // Центрируем рабочую область на дефолтные значения (сброс скролла)
+            scale = 1.0; panX = 0; panY = 0;
+            updateTransform();
+            
+            alert(`📂 Структура "${folder}" успешно загружена!`);
+        })
+        .catch(err => alert('❌ Ошибка сети при загрузке: ' + err));
+    };
+
 })();
 </script>

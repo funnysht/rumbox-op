@@ -93,15 +93,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
     exit;
 }
 // ==========================================
-// ПЕРЕХВАТ AJAX-ЗАПРОСА НА ЗАГРУЗКУ СТРУКТУРЫ
+// ПЕРЕХВАТ AJAX-ЗАПРОСА НА ЗАГРУЗКУ СТРУКТУРЫ (API ДЛЯ КОНСТРУКТОРА)
 // ==========================================
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'load_structure') {
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'get_structure') {
     header('Content-Type: application/json');
     
     $storageDir = __DIR__ . '/db_json';
     $targetFolder = isset($_GET['folder']) ? trim($_GET['folder']) : '';
     
-    // Защита: убираем символы перехода по директориям
+    // Защита от выхода за пределы папки (Directory Traversal)
     $targetFolder = preg_replace('/[\/\\?%*:|"<>\s]/', '_', $targetFolder);
     
     if (empty($targetFolder)) {
@@ -121,22 +121,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['act
     $layoutFile = $currentProjectDir . '/layout.json';
 
     try {
-        // Читаем файлы, если они существуют, декодируем их обратно в массивы
-        // Сбрасываем ключи ассоциативных массивов с помощью array_values, чтобы JS получил обычный массив []
+        // Читаем файлы. Так как мы сохраняли их как ассоциативные массивы (ключ = ID), 
+        // для JS-конструктора сбрасываем ключи через array_values, чтобы получился чистый массив [ {}, {} ]
         $itemsData = file_exists($itemsFile) ? array_values(json_decode(file_get_contents($itemsFile), true) ?: []) : [];
         $routingsData = file_exists($routingsFile) ? array_values(json_decode(file_get_contents($routingsFile), true) ?: []) : [];
         $layoutData = file_exists($layoutFile) ? json_decode(file_get_contents($layoutFile), true) ?: (object)[] : (object)[];
 
         echo json_encode([
             'status' => 'success',
-            'data' => [
-                'items' => $itemsData,
-                'routings' => $routingsData,
-                'layout' => $layoutData
-            ]
+            'items' => $itemsData,
+            'routings' => $routingsData,
+            'layout' => $layoutData
         ], JSON_UNESCAPED_UNICODE);
     } catch (Exception $e) {
-        echo json_encode(['status' => 'error', 'message' => 'Ошибка при чтении файлов: ' . $e->getMessage()]);
+        echo json_encode(['status' => 'error', 'message' => 'Ошибка при чтении файлов структуры: ' . $e->getMessage()]);
     }
     exit;
 }

@@ -1,0 +1,138 @@
+{
+    "raw_penoplast_1": {
+        "product_id": "raw_penoplast_1",
+        "workshop": "1",
+        "operation": "",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "laser_penopl1": {
+        "product_id": "laser_penopl1",
+        "workshop": "4",
+        "operation": "Резка лазером",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_penoplast_1",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_penopl1": {
+        "product_id": "assembly_penopl1",
+        "workshop": "1",
+        "operation": "Сборка и выемка",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_penopl1",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "raw_penoplast_2": {
+        "product_id": "raw_penoplast_2",
+        "workshop": "1",
+        "operation": "",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "laser_penopl2": {
+        "product_id": "laser_penopl2",
+        "workshop": "4",
+        "operation": "Резка лазером",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_penoplast_2",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_penopl2": {
+        "product_id": "assembly_penopl2",
+        "workshop": "1",
+        "operation": "Сборка и выемка",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_penopl2",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "transport_package": {
+        "product_id": "transport_package",
+        "workshop": "1",
+        "operation": "Финальная сборка ГП",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "assembly_penopl1",
+                "qty_per_unit": 1
+            },
+            {
+                "item_id": "assembly_penopl2",
+                "qty_per_unit": 1
+            },
+            {
+                "item_id": "assembly_penopl3",
+                "qty_per_unit": 1
+            },
+            {
+                "item_id": "assembly_piratbox",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "raw_penoplast_3": {
+        "product_id": "raw_penoplast_3",
+        "workshop": "4",
+        "operation": "Выдача со склада",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "laser_penoplast_3": {
+        "product_id": "laser_penoplast_3",
+        "workshop": "4",
+        "operation": "Резка лазером",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_penoplast_3",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_penopl3": {
+        "product_id": "assembly_penopl3",
+        "workshop": "1",
+        "operation": "Сборка и вынимание",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_penoplast_3",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "raw_piratbox": {
+        "product_id": "raw_piratbox",
+        "workshop": "1",
+        "operation": "Выдача со склада",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "assembly_piratbox": {
+        "product_id": "assembly_piratbox",
+        "workshop": "1",
+        "operation": "Сборка",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_piratbox",
+                "qty_per_unit": 1
+            }
+        ]
+    }
+}
