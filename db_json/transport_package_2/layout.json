@@ -12,39 +12,39 @@
         "y": 40
     },
     "raw_penoplast_2": {
-        "x": 77,
-        "y": 587
+        "x": 97,
+        "y": 212
     },
     "laser_penopl2": {
-        "x": 456,
-        "y": 558
+        "x": 471,
+        "y": 188
     },
     "assembly_penopl2": {
-        "x": 810,
-        "y": 557
+        "x": 800,
+        "y": 172
     },
     "transport_package": {
         "x": 1523,
         "y": 506
     },
     "raw_penoplast_3": {
-        "x": 78,
-        "y": 1105
+        "x": 88,
+        "y": 355
     },
     "laser_penoplast_3": {
-        "x": 461,
-        "y": 1079
+        "x": 471,
+        "y": 344
     },
     "assembly_penopl3": {
-        "x": 807,
-        "y": 1079
+        "x": 777,
+        "y": 354
     },
     "raw_piratbox": {
-        "x": 83,
-        "y": 1644
+        "x": 138,
+        "y": 529
     },
     "assembly_piratbox": {
         "x": 798,
-        "y": 1620
+        "y": 525
     }
 }

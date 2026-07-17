@@ -2,7 +2,7 @@
     "raw_penoplast_1": {
         "product_id": "raw_penoplast_1",
         "workshop": "1",
-        "operation": "",
+        "operation": "Выдача со склада",
         "output_ratio": 1,
         "input_items": []
     },

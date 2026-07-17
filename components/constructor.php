@@ -1,6 +1,6 @@
 <?php
 /**
- * ERP Конструктор Техкарт v3.3 (С добавлением загрузки структур)
+ * ERP Конструктор Техкарт v4.0 (С боковой панелью свойств, datalist и execution_time)
  */
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -38,16 +38,83 @@ if (is_dir($dbJsonDir)) {
 ?>
 
 <style>
-    .constructor-wrapper {
+    .constructor-container {
         display: flex;
-        flex-direction: column;
-        height: 75vh;
-        position: relative;
-        overflow: hidden;
+        height: 78vh;
         background: #141419;
-        color: #f5f5f5;
         border: 1px solid #2a2a35;
         border-radius: 8px;
+        overflow: hidden;
+        color: #f5f5f5;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    /* Боковая панель свойств (Левая сторона) */
+    .const-sidebar {
+        width: 320px;
+        background: #0f0f13;
+        border-right: 2px solid #2a2a35;
+        display: flex;
+        flex-direction: column;
+        z-index: 15;
+    }
+    .sidebar-header {
+        padding: 15px;
+        background: #0b0b0e;
+        border-bottom: 1px solid #2a2a35;
+        font-weight: bold;
+        font-size: 0.95rem;
+        color: #ff9800;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .sidebar-content {
+        padding: 15px;
+        overflow-y: auto;
+        flex: 1;
+    }
+    .sidebar-content label {
+        display: block;
+        font-size: 0.75rem;
+        color: #9e9eb0;
+        margin-top: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .sidebar-content input, .sidebar-content select {
+        width: 100%;
+        background: #181822;
+        border: 1px solid #3e3e4f;
+        color: white;
+        padding: 8px 10px;
+        border-radius: 4px;
+        font-size: 0.85rem;
+        margin-top: 5px;
+        outline: none;
+        box-sizing: border-box;
+        transition: border-color 0.2s;
+    }
+    .sidebar-content input:focus, .sidebar-content select:focus {
+        border-color: #4caf50;
+    }
+    .sidebar-placeholder {
+        display: flex;
+        height: 100%;
+        align-items: center;
+        justify-content: center;
+        color: #6e6e80;
+        font-size: 0.85rem;
+        text-align: center;
+        padding: 20px;
+    }
+
+    /* Основная область конструктора (Правая сторона) */
+    .const-main-area {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        position: relative;
     }
     
     .const-header {
@@ -72,22 +139,52 @@ if (is_dir($dbJsonDir)) {
     .const-btn.danger { background: #f44336; }
     .const-btn.danger:hover { background: #da190b; }
 
-    #viewport { flex: 1; position: relative; overflow: hidden; cursor: grab; background-image: radial-gradient(#22222c 1px, transparent 1px); background-size: 30px 30px; min-height: 450px; }
+    #viewport { flex: 1; position: relative; overflow: hidden; cursor: grab; background-image: radial-gradient(#22222c 1px, transparent 1px); background-size: 30px 30px; }
     #viewport:active { cursor: grabbing; }
-    #workspace { position: absolute; width: 5000px; height: 4000px; top: 0; left: 0; transform-origin: 0 0; }
-    #svg-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+    #workspace { position: absolute;overflow: visible; width: 5000px; height: 4000px; top: 0; Left: 0; transform-origin: 0 0;}
+    #svg-canvas { position: absolute; top: 0; left: 0; width: 10000px; height: 10000px; min-width: 10000px; min-height: 10000px; overflow:visible; pointer-events: none; z-index: 10; }
 
     #zoom-badge { position: absolute; bottom: 15px; right: 15px; background: rgba(0,0,0,0.8); padding: 5px 10px; border-radius: 15px; font-size: 0.8rem; border: 1px solid #444; z-index: 9; pointer-events: none; }
 
-    .node { position: absolute; width: 260px; background: #1e1e26; border: 2px solid #3e3e4f; border-radius: 8px; padding: 12px; cursor: move; z-index: 10; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+    /* Компактные блоки деталей на холсте */
+    .node { 
+        position: absolute; 
+        width: 180px; 
+        background: #1e1e26; 
+        border: 2px solid #3e3e4f; 
+        border-radius: 6px; 
+        padding: 10px; 
+        cursor: move; 
+        z-index: 10; 
+        box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+        transition: border-color 0.15s, box-shadow 0.15s;
+    }
     .node:hover { border-color: #4caf50; }
+    .node.active-selected {
+        border-color: #ff9800 !important;
+        box-shadow: 0 0 12px rgba(255, 152, 0, 0.4);
+    }
     
-    .node-header { font-weight: bold; margin-bottom: 8px; border-bottom: 1px solid #3e3e4f; padding-bottom: 6px; display: flex; justify-content: space-between; font-size: 0.85rem; color: #e0e0e0; }
-    .node-body label { display: block; font-size: 0.7rem; color: #9e9eb0; margin-top: 8px; text-transform: uppercase; }
-    .node-body input, .node-body select { width: 100%; background: #111115; border: 1px solid #3e3e4f; color: white; padding: 5px 8px; border-radius: 4px; font-size: 0.8rem; margin-top: 3px; outline: none; }
+    .node-title {
+        font-weight: bold;
+        font-size: 0.8rem;
+        color: #4caf50;
+        text-align: center;
+        word-break: break-all;
+        user-select: none;
+    }
+    .node-subtext {
+        font-size: 0.7rem;
+        color: #8a8a9a;
+        text-align: center;
+        margin-top: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
     
-    .connector-dot { width: 14px; height: 14px; background: #4caf50; border-radius: 50%; position: absolute; right: -7px; top: 50%; transform: translateY(-50%); cursor: pointer; border: 3px solid #141419; z-index: 11; }
-    .connector-dot.input-dot { left: -7px; right: auto; background: #2196f3; }
+    .connector-dot { width: 12px; height: 12px; background: #4caf50; border-radius: 50%; position: absolute; right: -6px; top: 50%; transform: translateY(-50%); cursor: pointer; border: 2.5px solid #141419; z-index: 11; }
+    .connector-dot.input-dot { left: -6px; right: auto; background: #2196f3; }
     .connector-dot:hover { transform: translateY(-50%) scale(1.4); }
 
     /* Стиль для модального окна загрузки */
@@ -98,32 +195,53 @@ if (is_dir($dbJsonDir)) {
     .const-modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 </style>
 
-<div class="constructor-wrapper">
-    <div class="const-header">
-        <div class="const-header-left">
-            <h3>🔨 Конструктор технологических карт</h3>
-            <button class="const-btn load-btn" onclick="openLoadModal()">📂 Загрузить структуру</button>
+<!-- Динамические списки автоподстановки (datalist) -->
+<datalist id="datalist-node-id"></datalist>
+<datalist id="datalist-node-name"></datalist>
+<datalist id="datalist-node-op"></datalist>
+
+<div class="constructor-container">
+    <!-- Левая панель свойств выбранного блока -->
+    <div class="const-sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <span>⚙️ Параметры блока</span>
+            <span id="sidebar-close-btn" style="cursor: pointer; display: none; color: #f44336;" onclick="deselectAllNodes()">✕</span>
         </div>
-        <div class="const-controls">
-            <button class="const-btn" onclick="addBlock()">➕ Добавить Блок</button>
-            <button class="const-btn save-btn" onclick="saveStructureToServer()">💾 Сохранить структуру</button>
-            <button class="const-btn danger" onclick="clearWorkspace()">🧹 Очистить</button>
+        <div class="sidebar-content" id="sidebar-content">
+            <div class="sidebar-placeholder">
+                Выберите деталь на холсте, чтобы настроить её свойства
+            </div>
         </div>
     </div>
 
-    <div id="viewport">
-        <div id="workspace">
-            <svg id="svg-canvas">
-                <defs>
-                    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#4caf50" />
-                    </marker>
-                </defs>
-            </svg>
+    <!-- Основная правая область с холстом и кнопками -->
+    <div class="const-main-area">
+        <div class="const-header">
+            <div class="const-header-left">
+                <h3>🔨 Конструктор техкарт v4.0</h3>
+                <button class="const-btn load-btn" onclick="openLoadModal()">📂 Загрузить структуру</button>
+            </div>
+            <div class="const-controls">
+                <button class="const-btn" onclick="addBlock()">➕ Добавить Блок</button>
+                <button class="const-btn save-btn" onclick="saveStructureToServer()">💾 Сохранить структуру</button>
+                <button class="const-btn danger" onclick="clearWorkspace()">🧹 Очистить</button>
+            </div>
         </div>
-    </div>
 
-    <div id="zoom-badge">Масштаб: 100%</div>
+        <div id="viewport">
+            <div id="workspace">
+                <svg id="svg-canvas">
+                    <defs>
+                        <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                            <path d="M 0 1 L 10 5 L 0 9 z" fill="#4caf50" />
+                        </marker>
+                    </defs>
+                </svg>
+            </div>
+        </div>
+
+        <div id="zoom-badge">Масштаб: 100%</div>
+    </div>
 </div>
 
 <!-- Модальное окно для выбора папки -->
@@ -153,16 +271,22 @@ if (is_dir($dbJsonDir)) {
     const workspace = document.getElementById('workspace');
     const svgCanvas = document.getElementById('svg-canvas');
     const zoomBadge = document.getElementById('zoom-badge');
+    const sidebarContent = document.getElementById('sidebar-content');
+    const sidebarCloseBtn = document.getElementById('sidebar-close-btn');
 
     let blockCount = 0;
     let connections = [];
     let activeConnectionSource = null;
+    let selectedNodeId = null;
 
     let scale = 1.0;
     let panX = 0;
     let panY = 0;
     let isPanning = false;
     let startX, startY;
+
+    // Хранилище оперативных данных блоков для легкого рендеринга и работы сайдбара
+    let blocksRegistry = {};
 
     // Передаем реальную базу цехов из PHP
     const workshopsDb = <?php echo json_encode($workshops); ?>;
@@ -201,6 +325,7 @@ if (is_dir($dbJsonDir)) {
             isPanning = true;
             startX = e.clientX - panX;
             startY = e.clientY - panY;
+            deselectAllNodes();
         }
     });
 
@@ -219,125 +344,272 @@ if (is_dir($dbJsonDir)) {
     }
 
     // ==========================================
+    // УПРАВЛЕНИЕ DATALISTS (Автоподстановка)
+    // ==========================================
+    function rebuildDatalists() {
+        const ids = new Set();
+        const names = new Set();
+        const ops = new Set();
+
+        Object.values(blocksRegistry).forEach(block => {
+            if (block.id) ids.add(block.id);
+            if (block.name) names.add(block.name);
+            if (block.operation) ops.add(block.operation);
+        });
+
+        // Заполняем datalist для ID деталей
+        const dlId = document.getElementById('datalist-node-id');
+        dlId.innerHTML = Array.from(ids).map(val => `<option value="${val}">`).join('');
+
+        // Заполняем datalist для названий деталей
+        const dlName = document.getElementById('datalist-node-name');
+        dlName.innerHTML = Array.from(names).map(val => `<option value="${val}">`).join('');
+
+        // Заполняем datalist для наименований операций
+        const dlOp = document.getElementById('datalist-node-op');
+        dlOp.innerHTML = Array.from(ops).map(val => `<option value="${val}">`).join('');
+    }
+
+    // ==========================================
     // СОЗДАНИЕ И УПРАВЛЕНИЕ БЛОКАМИ
     // ==========================================
     window.addBlock = function(x = 100, y = 100, data = null) {
         blockCount++;
         const id = data ? data.id : `node_${blockCount}`;
+        
+        // Регистрируем свойства нового блока в памяти
+        blocksRegistry[id] = {
+            id: id,
+            name: data ? data.name : `Деталь ${blockCount}`,
+            type: data ? data.type : 'semi',
+            workshop: data ? data.workshop : '',
+            operation: data ? data.operation : 'Операция',
+            output_ratio: data && data.output_ratio !== undefined ? data.output_ratio : 1.0,
+            execution_time: data && data.execution_time !== undefined ? data.execution_time : 0,
+            input_items: data ? data.input_items : []
+        };
+
         const node = document.createElement('div');
         node.className = 'node';
         node.id = id;
         node.style.left = `${x}px`;
         node.style.top = `${y}px`;
     
-        const nameVal = data ? data.name : `Деталь ${blockCount}`;
-        const workshopVal = data ? data.workshop : ''; 
-        const opVal = data ? data.operation : 'Операция';
-        const typeVal = data ? data.type : 'semi';
-        const outRatioVal = data && data.output_ratio !== undefined ? data.output_ratio : 1.0;
-    
-        let workshopOptions = '';
-        if (Array.isArray(workshopsDb) && workshopsDb.length > 0) {
-            workshopsDb.forEach(ws => {
-                const isSelected = (workshopVal == ws.id || workshopVal === ws.name) ? 'selected' : '';
-                workshopOptions += `<option value="${ws.id}" ${isSelected}>${ws.name}</option>`;
-            });
-        } else {
-            workshopOptions = `<option value="" disabled selected>НИХУЯ ЦЕХОВ НЕТУ</option>`;
-        }
-    
         node.innerHTML = `
-            <div class="node-header">
-                <div style="display: flex; align-items: center; gap: 5px;">
-                    <span style="font-size: 0.7rem; color: #9e9eb0;">ID:</span>
-                    <input type="text" class="node-id-input" value="${id}" 
-                           style="width: 120px; background: #111115; border: 1px solid #444; color: #4caf50; padding: 2px 5px; border-radius: 3px; font-size: 0.8rem; font-weight: bold;"
-                           onchange="updateNodeId('${id}', this.value)">
-                </div>
-                <span style="color: #f44336; cursor: pointer; padding-left: 5px;" onclick="deleteBlock('${id}')">✕</span>
-            </div>
-            <div class="node-body">
-                <label>Название детали/узла</label>
-                <input type="text" class="node-name" value="${nameVal}">
-                
-                <label>Тип номенклатуры</label>
-                <select class="node-type">
-                    <option value="raw" ${typeVal === 'raw' ? 'selected' : ''}>Сырье (raw)</option>
-                    <option value="semi" ${typeVal === 'semi' ? 'selected' : ''}>Полуфабрикат (semi)</option>
-                    <option value="finished" ${typeVal === 'finished' ? 'selected' : ''}>Готовая продукция (finished)</option>
-                </select>
-    
-                <label>Цех обработки</label>
-                <select class="node-workshop">
-                    ${workshopOptions}
-                </select>
-    
-                <label>Операция</label>
-                <input type="text" class="node-op" value="${opVal}">
-    
-                <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #444;">
-                    <label style="color: #ffb74d;">Выход за 1 цикл (шт):</label>
-                    <input type="number" step="any" class="node-out-ratio" value="${outRatioVal}" style="width: 100%; box-sizing: border-box;">
-                </div>
-    
-                <div class="inputs-qty-container" style="margin-top: 5px;"></div>
-            </div>
-            <div class="connector-dot output-dot" onclick="handleConnectClick('${id}', 'out')"></div>
-            <div class="connector-dot input-dot" onclick="handleConnectClick('${id}', 'in')"></div>
+            <div class="node-title">${id}</div>
+            <div class="node-subtext" id="subtext-${id}">${blocksRegistry[id].name}</div>
+            <div class="connector-dot output-dot" onclick="event.stopPropagation(); handleConnectClick('${id}', 'out')"></div>
+            <div class="connector-dot input-dot" onclick="event.stopPropagation(); handleConnectClick('${id}', 'in')"></div>
         `;
     
         workspace.appendChild(node);
         makeDraggable(node);
         
-        if (data && data.input_items) {
-            renderInputQtyFields(node, data.input_items);
-        }
-    
+        // Клик по блоку открывает его параметры в сайдбаре
+        node.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectNode(id);
+        });
+
+        rebuildDatalists();
         drawConnections();
+        
+        // Сразу выделяем только что созданный блок
+        selectNode(id);
     };
 
-    function renderInputQtyFields(node, savedInputs = null) {
-        const container = node.querySelector('.inputs-qty-container');
-        const nodeId = node.id;
+    // Выделение блока на холсте
+    window.selectNode = function(id) {
+        deselectAllNodes();
+        selectedNodeId = id;
         
-        const incomingLinks = connections.filter(c => c.to === nodeId).map(c => c.from);
+        const nodeEl = document.getElementById(id);
+        if (nodeEl) {
+            nodeEl.classList.add('active-selected');
+        }
         
-        if (incomingLinks.length === 0) {
-            container.innerHTML = '';
+        sidebarCloseBtn.style.display = 'block';
+        renderSidebar();
+    };
+
+    // Снятие выделения со всех блоков
+    window.deselectAllNodes = function() {
+        document.querySelectorAll('.node').forEach(node => {
+            node.classList.remove('active-selected');
+        });
+        selectedNodeId = null;
+        sidebarCloseBtn.style.display = 'none';
+        sidebarContent.innerHTML = `
+            <div class="sidebar-placeholder">
+                Выберите деталь на холсте, чтобы настроить её свойства
+            </div>
+        `;
+    };
+
+    // Рендеринг интерфейса в боковой панели
+    function renderSidebar() {
+        if (!selectedNodeId || !blocksRegistry[selectedNodeId]) return;
+
+        const block = blocksRegistry[selectedNodeId];
+
+        let workshopOptions = '';
+        if (Array.isArray(workshopsDb) && workshopsDb.length > 0) {
+            workshopsDb.forEach(ws => {
+                const isSelected = (block.workshop == ws.id || block.workshop === ws.name) ? 'selected' : '';
+                workshopOptions += `<option value="${ws.id}" ${isSelected}>${ws.name}</option>`;
+            });
+        } else {
+            workshopOptions = `<option value="" disabled selected>Нет доступных цехов</option>`;
+        }
+
+        // Поиск входящих связей для отображения расходов сырья
+        const incomingLinks = connections.filter(c => c.to === selectedNodeId).map(c => c.from);
+        let inputsHtml = '';
+        
+        if (incomingLinks.length > 0) {
+            inputsHtml += '<label style="color: #4fc3f7; margin-top: 15px;">Расход входящих деталей (на 1 ед.):</label>';
+            incomingLinks.forEach(sourceId => {
+                let qty = 1.0;
+                const found = block.input_items ? block.input_items.find(i => i.item_id === sourceId) : null;
+                if (found) qty = found.qty_per_unit;
+
+                inputsHtml += `
+                    <div style="display: flex; align-items: center; gap: 8px; margin-top: 5px;">
+                        <span style="font-size: 0.8rem; color: #aaa; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; width: 110px;" title="${sourceId}">${sourceId}:</span>
+                        <input type="number" step="any" class="sidebar-input-qty" data-source-id="${sourceId}" value="${qty}" 
+                               style="flex: 1; padding: 4px 6px;" oninput="updateBlockInputs()">
+                    </div>
+                `;
+            });
+        }
+
+        sidebarContent.innerHTML = `
+            <div>
+                <label>ID детали (системный код)</label>
+                <input type="text" id="sb-id" value="${block.id}" list="datalist-node-id" onchange="updateBlockId(this.value)">
+
+                <label>Название детали/узла</label>
+                <input type="text" id="sb-name" value="${block.name}" list="datalist-node-name" oninput="updateBlockField('name', this.value)">
+                
+                <label>Тип номенклатуры</label>
+                <select id="sb-type" onchange="updateBlockField('type', this.value)">
+                    <option value="raw" ${block.type === 'raw' ? 'selected' : ''}>Сырье (raw)</option>
+                    <option value="semi" ${block.type === 'semi' ? 'selected' : ''}>Полуфабрикат (semi)</option>
+                    <option value="finished" ${block.type === 'finished' ? 'selected' : ''}>Готовая продукция (finished)</option>
+                </select>
+    
+                <label>Цех обработки</label>
+                <select id="sb-workshop" onchange="updateBlockField('workshop', this.value)">
+                    ${workshopOptions}
+                </select>
+    
+                <label>Технологическая операция</label>
+                <input type="text" id="sb-op" value="${block.operation}" list="datalist-node-op" oninput="updateBlockField('operation', this.value)">
+                
+                <label>Выход за 1 рабочий цикл (шт)</label>
+                <input type="number" step="any" id="sb-out-ratio" value="${block.output_ratio}" oninput="updateBlockField('output_ratio', parseFloat(this.value) || 1.0)">
+
+                <label style="color: #ffb74d;">Норма времени на ед.</label>
+                <input type="number" step="1" id="sb-exec-time" value="${block.execution_time}" placeholder="Например: 90" oninput="updateBlockField('execution_time', parseInt(this.value) || 0)">
+
+                <div id="sidebar-inputs-qty-container">
+                    ${inputsHtml}
+                </div>
+
+                <div style="margin-top: 25px; border-top: 1px solid #2a2a35; padding-top: 15px;">
+                    <button class="const-btn danger" style="width: 100%;" onclick="deleteBlock('${block.id}')">🗑️ Удалить этот блок</button>
+                </div>
+            </div>
+        `;
+    }
+
+    // Универсальное обновление полей в реестре
+    window.updateBlockField = function(field, value) {
+        if (!selectedNodeId || !blocksRegistry[selectedNodeId]) return;
+        blocksRegistry[selectedNodeId][field] = value;
+
+        // Если поменялось имя, визуально обновляем подпись на самом блоке
+        if (field === 'name') {
+            const subtextEl = document.getElementById(`subtext-${selectedNodeId}`);
+            if (subtextEl) subtextEl.textContent = value;
+        }
+
+        rebuildDatalists();
+    };
+
+    // Обновление количественных расходов на входящие детали
+    window.updateBlockInputs = function() {
+        if (!selectedNodeId || !blocksRegistry[selectedNodeId]) return;
+        
+        const block = blocksRegistry[selectedNodeId];
+        block.input_items = [];
+
+        document.querySelectorAll('.sidebar-input-qty').forEach(input => {
+            block.input_items.push({
+                item_id: input.getAttribute('data-source-id'),
+                qty_per_unit: parseFloat(input.value) || 1.0
+            });
+        });
+    };
+
+    // Отдельная обработка изменения ID для синхронизации связей на лету
+    window.updateBlockId = function(newId) {
+        if (!selectedNodeId) return;
+        newId = newId.trim().replace(/\s+/g, '_');
+
+        if (!newId) {
+            alert("ID не может быть пустым!");
+            document.getElementById('sb-id').value = selectedNodeId;
             return;
         }
-    
-        let html = '<label style="color: #4fc3f7; margin-top: 5px; display:block;">Расход на 1 ед. выхода:</label>';
+        if (blocksRegistry[newId] && selectedNodeId !== newId) {
+            alert("Блок с таким ID уже существует!");
+            document.getElementById('sb-id').value = selectedNodeId;
+            return;
+        }
+
+        const oldId = selectedNodeId;
         
-        incomingLinks.forEach(sourceId => {
-            let qty = 1.0;
-            if (savedInputs) {
-                const found = savedInputs.find(i => i.item_id === sourceId);
-                if (found) qty = found.qty_per_unit;
-            } else {
-                const oldInput = container.querySelector(`[data-source-id="${sourceId}"]`);
-                if (oldInput) qty = oldInput.value;
-            }
-    
-            html += `
-                <div style="display: flex; align-items: center; gap: 5px; margin-bottom: 3px;">
-                    <span style="font-size: 0.75rem; color: #aaa; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; width: 80px;" title="${sourceId}">${sourceId}:</span>
-                    <input type="number" step="any" data-source-id="${sourceId}" class="node-input-qty" value="${qty}" 
-                           style="flex: 1; background: #1a1a24; border: 1px solid #555; color: #fff; padding: 2px 5px; font-size: 0.75rem; border-radius: 3px;">
-                </div>
-            `;
+        // Обновляем DOM узел на холсте
+        const node = document.getElementById(oldId);
+        if (node) {
+            node.id = newId;
+            node.querySelector('.node-title').textContent = newId;
+            const subtext = node.querySelector('.node-subtext');
+            subtext.id = `subtext-${newId}`;
+            
+            // Перепривязываем событие клика по деталям
+            node.setAttribute('onclick', `event.stopPropagation(); selectNode('${newId}')`);
+            node.querySelector('.output-dot').setAttribute('onclick', `event.stopPropagation(); handleConnectClick('${newId}', 'out')`);
+            node.querySelector('.input-dot').setAttribute('onclick', `event.stopPropagation(); handleConnectClick('${newId}', 'in')`);
+        }
+
+        // Обновляем структуру в реестре
+        blocksRegistry[newId] = { ...blocksRegistry[oldId], id: newId };
+        delete blocksRegistry[oldId];
+
+        // Обновляем связи в массиве связей
+        connections.forEach(conn => {
+            if (conn.from === oldId) conn.from = newId;
+            if (conn.to === oldId) conn.to = newId;
         });
-    
-        container.innerHTML = html;
-    }
+
+        selectedNodeId = newId;
+        rebuildDatalists();
+        drawConnections();
+        selectNode(newId);
+    };
     
     function makeDraggable(el) {
         let startDragX = 0, startDragY = 0;
         el.onmousedown = (e) => {
-            if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.classList.contains('connector-dot')) return;
+            if (e.target.classList.contains('connector-dot')) return;
             e.preventDefault();
             startDragX = e.clientX;
             startDragY = e.clientY;
+
+            // При переносе сразу делаем блок активным
+            selectNode(el.id);
 
             document.onmousemove = (ev) => {
                 ev.preventDefault();
@@ -362,6 +634,17 @@ if (is_dir($dbJsonDir)) {
                 const exists = connections.some(c => c.from === activeConnectionSource && c.to === nodeId);
                 if (!exists) {
                     connections.push({ from: activeConnectionSource, to: nodeId });
+                    
+                    // Обновляем input_items в реестре для синхронизации при первом связывании
+                    const targetBlock = blocksRegistry[nodeId];
+                    if (targetBlock) {
+                        if (!targetBlock.input_items) targetBlock.input_items = [];
+                        const inputExists = targetBlock.input_items.some(i => i.item_id === activeConnectionSource);
+                        if (!inputExists) {
+                            targetBlock.input_items.push({ item_id: activeConnectionSource, qty_per_unit: 1.0 });
+                        }
+                    }
+                    
                     drawConnections();
                 }
             }
@@ -370,78 +653,113 @@ if (is_dir($dbJsonDir)) {
         }
     };
 
-    window.drawConnections = function() {
+window.drawConnections = function() {
+        // 1. Динамически подстраиваем размер SVG под реальный размер контента в workspace
+        const workspace = document.getElementById('workspace');
+        if (workspace && svgCanvas) {
+            // Берем максимум между видимой частью и реальным размером скролла (куда уехали блоки)
+            const scrollW = Math.max(workspace.clientWidth, workspace.scrollWidth);
+            const scrollH = Math.max(workspace.clientHeight, workspace.scrollHeight);
+            
+            // Задаем SVG точные размеры всей рабочей области в пикселях
+            svgCanvas.setAttribute('width', scrollW);
+            svgCanvas.setAttribute('height', scrollH);
+            
+            // Также на всякий случай синхронизируем CSS-свойства
+            svgCanvas.style.width = scrollW + 'px';
+            svgCanvas.style.height = scrollH + 'px';
+        }
+
+        // 2. Очищаем старые пути
         const paths = svgCanvas.querySelectorAll('path');
         paths.forEach(p => p.remove());
 
+        // 3. Отрисовываем связи
         connections.forEach(conn => {
             const fromEl = document.getElementById(conn.from);
             const toEl = document.getElementById(conn.to);
             if (!fromEl || !toEl) return;
 
-            const fromX = fromEl.offsetLeft + fromEl.offsetWidth;
+			const fromX = fromEl.offsetLeft + fromEl.offsetWidth + 6;
             const fromY = fromEl.offsetTop + (fromEl.offsetHeight / 2);
-            const toX = toEl.offsetLeft;
+
+            const toX = toEl.offsetLeft - 6;
             const toY = toEl.offsetTop + (toEl.offsetHeight / 2);
 
-            const controlDist = Math.abs(toX - fromX) * 0.5;
+            // --- УМНЫЙ РАСЧЕТ КОНТРОЛЬНЫХ ТОЧЕК ---
+            // Базовое расстояние по горизонтали
+            const dx = toX - fromX; 
+            
+            // Если целевой блок правее стартового (нормальный ход схемы)
+            // Ограничиваем изгиб минимум 40px и максимум 150px, чтобы линии не превращались в петли
+            let controlDist = Math.min(Math.max(dx * 0.5, 40), 150);
+            
+            // Если целевой блок оказался ЛЕВЕЕ стартового (обратная связь или блоки перепутаны местами)
+            if (dx < 0) {
+                // Делаем S-образный мягкий обход, направляя контрольные точки в правильные стороны коннекторов
+                controlDist = Math.min(Math.max(Math.abs(dx) * 0.5, 80), 200);
+            }
+
             const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
             path.setAttribute('d', `M ${fromX} ${fromY} C ${fromX + controlDist} ${fromY}, ${toX - controlDist} ${toY}, ${toX} ${toY}`);
+            // --------------------------------------
             path.setAttribute('stroke', '#4caf50');
             path.setAttribute('stroke-width', '3');
             path.setAttribute('fill', 'none');
             path.setAttribute('marker-end', 'url(#arrow)');
             
             path.style.cursor = 'pointer';
-            path.style.pointerEvents = 'stroke';
-            path.onclick = () => {
+            path.style.pointerEvents = 'stroke'; 
+            
+            path.onclick = (e) => {
+                e.stopPropagation();
                 connections = connections.filter(c => !(c.from === conn.from && c.to === conn.to));
+                
+                const targetBlock = blocksRegistry[conn.to];
+                if (targetBlock && targetBlock.input_items) {
+                    targetBlock.input_items = targetBlock.input_items.filter(i => i.item_id !== conn.from);
+                }
+                
                 drawConnections();
+                if (selectedNodeId === conn.to) renderSidebar();
             };
             svgCanvas.appendChild(path);
         });
-        document.querySelectorAll('.node').forEach(node => {
-            renderInputQtyFields(node);
-        });
+
+        if (selectedNodeId) {
+            renderSidebar();
+        }
     };
 
     window.deleteBlock = function(id) {
         const node = document.getElementById(id);
         if (node) node.remove();
+        
+        delete blocksRegistry[id];
         connections = connections.filter(c => c.from !== id && c.to !== id);
+        
+        // Прочищаем input_items у других деталей
+        Object.values(blocksRegistry).forEach(block => {
+            if (block.input_items) {
+                block.input_items = block.input_items.filter(i => i.item_id !== id);
+            }
+        });
+
+        if (selectedNodeId === id) {
+            deselectAllNodes();
+        }
+        
+        rebuildDatalists();
         drawConnections();
     };
 
     window.clearWorkspace = function() {
         document.querySelectorAll('.node').forEach(n => n.remove());
         connections = [];
+        blocksRegistry = {};
         blockCount = 0;
-        drawConnections();
-    };
-
-    window.updateNodeId = function(oldId, newId) {
-        newId = newId.trim().replace(/\s+/g, '_');
-        if (!newId) {
-            alert("ID не может быть пустым!");
-            document.getElementById(oldId).querySelector('.node-id-input').value = oldId;
-            return;
-        }
-        if (document.getElementById(newId) && oldId !== newId) {
-            alert("Блок с таким ID уже существует!");
-            document.getElementById(oldId).querySelector('.node-id-input').value = oldId;
-            return;
-        }
-        const node = document.getElementById(oldId);
-        if (!node) return;
-        node.id = newId;
-        const input = node.querySelector('.node-id-input');
-        input.value = newId;
-        input.setAttribute('onchange', `updateNodeId('${newId}', this.value)`);
-        node.querySelector('.node-header span[onclick]').setAttribute('onclick', `deleteBlock('${newId}')`);
-        connections.forEach(conn => {
-            if (conn.from === oldId) conn.from = newId;
-            if (conn.to === oldId) conn.to = newId;
-        });
+        deselectAllNodes();
+        rebuildDatalists();
         drawConnections();
     };
 
@@ -468,29 +786,28 @@ if (is_dir($dbJsonDir)) {
     
         nodes.forEach(n => {
             const id = n.id;
-            const name = n.querySelector('.node-name').value;
-            const itemType = n.querySelector('.node-type').value;
-            const workshopId = n.querySelector('.node-workshop').value;
-            const operation = n.querySelector('.node-op').value;
-            const outputRatio = parseFloat(n.querySelector('.node-out-ratio').value) || 1.0;
-    
-            payload.items.push({ id: id, name: name, type: itemType, workshop_id: workshopId });
-            payload.layout[id] = { x: parseInt(n.style.left) || 0, y: parseInt(n.style.top) || 0 };
-    
-            const inputItems = [];
-            n.querySelectorAll('.node-input-qty').forEach(input => {
-                inputItems.push({
-                    item_id: input.getAttribute('data-source-id'),
-                    qty_per_unit: parseFloat(input.value) || 1.0
-                });
+            const blockData = blocksRegistry[id];
+            if (!blockData) return;
+
+            payload.items.push({ 
+                id: id, 
+                name: blockData.name, 
+                type: blockData.type, 
+                workshop_id: blockData.workshop 
             });
+            
+            payload.layout[id] = { 
+                x: parseInt(n.style.left) || 0, 
+                y: parseInt(n.style.top) || 0 
+            };
     
             payload.routings.push({
                 product_id: id,
-                workshop: workshopId,
-                operation: operation,
-                output_ratio: outputRatio,
-                input_items: inputItems
+                workshop: blockData.workshop,
+                operation: blockData.operation,
+                output_ratio: blockData.output_ratio,
+                execution_time: blockData.execution_time, // Внедренное время выполнения (сек)
+                input_items: blockData.input_items || []
             });
         });
     
@@ -503,7 +820,32 @@ if (is_dir($dbJsonDir)) {
         .then(data => {
             if (data.status === 'success') {
                 alert(`🎉 Структура успешно сохранена в db_json/${folderName}/`);
-                location.reload(); // Перезагрузим, чтобы папка появилась в списке загрузки
+                // --- ДИНАМИЧЕСКОЕ ОБНОВЛЕНИЕ СПИСКА ЗАГРУЗКИ ---
+                                const select = document.getElementById('structureFolderSelect');
+                                if (select) {
+                                    // Проверяем, нет ли уже такой папки в списке
+                                    let exists = false;
+                                    for (let i = 0; i < select.options.length; i++) {
+                                        if (select.options[i].value === folderName) {
+                                            exists = true;
+                                            break;
+                                        }
+                                    }
+                                    // Если папка новая — добавляем её в выпадающий список
+                                    if (!exists) {
+                                        // Если до этого список был пуст и висела заглушка "Нет сохраненных структур"
+                                        if (select.options.length === 1 && select.options[0].disabled && select.options[0].value === "") {
+                                            select.innerHTML = '<option value="" disabled>-- Выберите папку --</option>';
+                                        }
+                                        const option = document.createElement('option');
+                                        option.value = folderName;
+                                        option.textContent = folderName;
+                                        select.appendChild(option);
+                                    }
+                                    // Сразу ставим её выбранной по умолчанию для удобства следующей загрузки
+                                    select.value = folderName;
+                                }
+                                // -----------------------------------------------
             } else {
                 alert('❌ Ошибка: ' + data.message);
             }
@@ -512,7 +854,7 @@ if (is_dir($dbJsonDir)) {
     };
 
     // ==========================================
-    // ЗАГРУЗКА СТРУКТУРЫ (НОВОЕ)
+    // ЗАГРУЗКА СТРУКТУРЫ
     // ==========================================
     window.loadStructureFromServer = function() {
         const folder = document.getElementById('structureFolderSelect').value;
@@ -548,6 +890,7 @@ if (is_dir($dbJsonDir)) {
                     workshop: item.workshop_id || route.workshop || '', 
                     operation: route.operation || '',
                     output_ratio: route.output_ratio !== undefined ? route.output_ratio : 1.0,
+                    execution_time: route.execution_time !== undefined ? route.execution_time : 0, // Загрузка времени
                     input_items: route.input_items || []
                 };
 
@@ -573,11 +916,13 @@ if (is_dir($dbJsonDir)) {
                 }
             });
 
-            // Перерисовываем связи и инпуты количеств
+            // Перерисовываем связи и автоподстановку
+            rebuildDatalists();
             drawConnections();
             closeLoadModal();
+            deselectAllNodes();
             
-            // Центрируем рабочую область на дефолтные значения (сброс скролла)
+            // Сброс скролла
             scale = 1.0; panX = 0; panY = 0;
             updateTransform();
             

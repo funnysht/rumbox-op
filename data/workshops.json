@@ -25,7 +25,12 @@
     "db": "data/raw_warehouse.json"
   },
   {
-    "id": "6",
+  	"id": "6",
+  	"name": "Печать",
+  	"db": "data/raw_warehouse.json"
+  },
+  {
+    "id": "7",
     "name": "Склад Готовой Продукции",
     "db": "data/fg_warehouse.json"
   }
