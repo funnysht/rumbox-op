@@ -331,13 +331,6 @@ $time_block = floor(time() / 32400);
 const qrSalt = "<?php echo QR_SALT; ?>";
 const timeBlock = <?php echo $time_block; ?>;
 
-// Простое хэширование sha256 на клиенте для мгновенной генерации токена с TTL
-async function generateSha256(message) {
-    const msgBuffer = new TextEncoder().encode(message);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
 
 // Контекстное меню
 function toggleContextMenu(e, id) {
@@ -375,22 +368,67 @@ function openUserModal(userData = 0) {
     document.getElementById('user-modal').style.display = 'flex';
 }
 
-async function showUserQR(userId, userName) {
+// Чистая JS-реализация SHA-256 без использования crypto.subtle (работает без HTTPS)
+function generateSha256(ascii) {
+    function rotateRight(n, x) { return (x >>> n) | (x << (32 - n)); }
+    var mathPow = Math.pow, maxWord = mathPow(2, 32), result = '';
+    var words = [], asciiLength = ascii.length;
+    var hash = generateSha256.h = generateSha256.h || [];
+    var k = generateSha256.k = generateSha256.k || [];
+    var primeCounter = k.length, isPrime = {}, i, j;
+
+    for (i = 2; primeCounter < 64; i++) {
+        if (!isPrime[i]) {
+            for (j = i << 1; j < 311; j += i) { isPrime[j] = true; }
+            hash[primeCounter] = (mathPow(i, .5) * maxWord) | 0;
+            k[primeCounter++] = (mathPow(i, 1 / 3) * maxWord) | 0;
+        }
+    }
+    ascii += '\x80';
+    while (ascii.length % 64 - 56) ascii += '\x00';
+    for (i = 0; i < ascii.length; i++) {
+        j = ascii.charCodeAt(i);
+        if (j >> 8) return;
+        words[i >> 2] |= j << ((3 - i % 4) * 8);
+    }
+    words[words.length] = ((asciiLength * 8) / maxWord) | 0;
+    words[words.length] = (asciiLength * 8) | 0;
+    for (j = 0; j < words.length;) {
+        var w = words.slice(j, j += 16), oldHash = hash.slice(0);
+        for (i = 0; i < 64; i++) {
+            var w16 = w[i - 16], w15 = w[i - 15], w7 = w[i - 7], w2 = w[i - 2];
+            var a = hash[0], e = hash[4];
+            var temp1 = hash[7] + (rotateRight(6, e) ^ rotateRight(11, e) ^ rotateRight(25, e)) + ((e & hash[5]) ^ (~e & hash[6])) + k[i] + (w[i] = (i < 16 ? w[i] : (w[i - 16] + (rotateRight(7, w15) ^ rotateRight(18, w15) ^ (w15 >>> 3)) + w[i - 7] + (rotateRight(17, w2) ^ rotateRight(19, w2) ^ (w2 >>> 10))) | 0));
+            var temp2 = (rotateRight(2, a) ^ rotateRight(13, a) ^ rotateRight(22, a)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+            hash = [(temp1 + temp2) | 0].concat(hash);
+            hash[4] = (hash[4] + temp1) | 0;
+        }
+        for (i = 0; i < 8; i++) { hash[i] = (hash[i] + oldHash[i]) | 0; }
+    }
+    for (i = 0; i < 8; i++) {
+        var s = hash[i] >>> 0;
+        result += ((s >> 24) & 0xff).toString(16).padStart(2, '0') + ((s >> 16) & 0xff).toString(16).padStart(2, '0') + ((s >> 8) & 0xff).toString(16).padStart(2, '0') + (s & 0xff).toString(16).padStart(2, '0');
+    }
+    return result;
+}
+
+// Измененная функция генерации QR (убран await, теперь она синхронная)
+function showUserQR(userId, userName) {
     document.getElementById('qr-employee-name').innerText = userName;
     const canvas = document.getElementById('qr-canvas');
     canvas.innerHTML = ''; 
     
-    // 1. Генерируем хэш токена, совместимый с PHP
+    // 1. Генерируем хэш токена (больше не требует await)[cite: 1]
     const secretMessage = userId + "_" + timeBlock + "_" + qrSalt;
-    const finalToken = await generateSha256(secretMessage);
+    const finalToken = generateSha256(secretMessage);
 
-    // 2. Автоматически собираем базовый URL текущего сайта (поддерживает и localhost, и внешние IP/домены)
+    // 2. Автоматически собираем базовый URL[cite: 1]
     const baseUri = window.location.protocol + "//" + window.location.host + window.location.pathname;
     
-    // 3. Формируем итоговую прямую ссылку для входа
+    // 3. Формируем итоговую прямую ссылку для входа[cite: 1]
     const loginLink = baseUri + "?login_qr=" + finalToken;
 
-    // 4. Зашиваем ссылку прямо в QR-код
+    // 4. Зашиваем ссылку прямо в QR-код[cite: 1]
     new QRCode(canvas, {
         text: loginLink,
         width: 200,
@@ -400,7 +438,7 @@ async function showUserQR(userId, userName) {
         correctLevel : QRCode.CorrectLevel.H
     });
     
-    // Добавляем текстовую ссылку под кодом на случай, если её нужно скопировать вручную
+    // Добавляем текстовую ссылку под кодом[cite: 1]
     let textKeyHolder = document.getElementById('qr-text-token-field');
     if (!textKeyHolder) {
         textKeyHolder = document.createElement('input');
