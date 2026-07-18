@@ -7,7 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
 // Пути к файлам данных
 define('STOCKS_FILE', __DIR__ . '/data/stocks.json');
 define('HISTORY_FILE', __DIR__ . '/data/history.json');
-define('USERS_FILE', __DIR__ . '/data/users.json');
+define('USERS_FILE', '/var/www/data/users.json');
 
 // Константы для ядра ERP
 define('ERP_DIR', __DIR__ . '/db_json');
