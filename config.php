@@ -4,23 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Пути к файлам данных
-define('STOCKS_FILE', __DIR__ . '/data/stocks.json');
-define('HISTORY_FILE', __DIR__ . '/data/history.json');
-define('USERS_FILE', '/var/www/data/users.json');
-
-// Константы для ядра ERP
-define('ERP_DIR', __DIR__ . '/db_json');
-
-// Справочник цехов (ID => Название)
-$WORKSHOPS_DB = [
-    1 => ['name' => 'Лазерный цех (Laser)', 'db' => 'data/laser.json'], // Для обратной совместимости, если нужно
-    2 => ['name' => 'УФ-Печать (UV_Print)', 'db' => 'data/uv.json'],
-    3 => ['name' => 'Сборочный цех (Assembly)', 'db' => 'data/assembly.json'],
-    4 => ['name' => 'Упаковка (Pack_Zone)', 'db' => 'data/pack.json']
-];
-
-// Вспомогательные функции для JSON
+// 1. Вспомогательные функции для JSON (перенесли вверх, чтобы использовать при загрузке цехов)
 function load_json(string $filename): array {
     if (!file_exists($filename)) {
         return [];
@@ -35,4 +19,28 @@ function save_json(string $filename, array $data): void {
         mkdir($dir, 0777, true);
     }
     file_put_contents($filename, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+}
+
+// 2. Пути к файлам данных
+define('STOCKS_FILE', __DIR__ . '/data/stocks.json');
+define('HISTORY_FILE', __DIR__ . '/data/history.json');
+define('USERS_FILE', '/var/www/data/users.json');
+define('WORKSHOPS_FILE', __DIR__ . '/data/workshops.json'); // Добавили путь к списку цехов
+
+// Константы для ядра ERP
+define('ERP_DIR', __DIR__ . '/db_json');
+
+// 3. Динамическая загрузка справочника цехов из JSON
+$WORKSHOPS_DB = [];
+$raw_workshops = load_json(WORKSHOPS_FILE);
+
+foreach ($raw_workshops as $ws) {
+    if (isset($ws['id'])) {
+        // Приводим ID к числу (int), чтобы сохранить совместимость с остальным кодом системы
+        $id = (int)$ws['id']; 
+        $WORKSHOPS_DB[$id] = [
+            'name' => $ws['name'] ?? 'Неизвестный цех',
+            'db'   => $ws['db'] ?? 'data/unknown.json'
+        ];
+    }
 }

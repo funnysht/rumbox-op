@@ -327,6 +327,7 @@ if (!isset($_SESSION['user'])): ?>
             <button class="tab-btn" onclick="openTab(event, 'orders-tab')">Заказы (ERP)</button>
             <button class="tab-btn" onclick="openTab(event, 'history-tab')">Логи</button>
             <?php if ($user_role === 'admin' || $_SESSION['user']['name'] === 'admin'): ?>
+            	<button class="tab-btn" onclick="openTab(event, 'production-monitor')">Монитор графа</button>
                 <button class="tab-btn" onclick="openTab(event, 'admin')">Base</button>
                 <button class="tab-btn" onclick="openTab(event, 'constructor')">Конструктор</button>
             <?php endif; ?>
@@ -403,6 +404,10 @@ if (!isset($_SESSION['user'])): ?>
 
         <!-- АДМИН ПАНЕЛИ -->
         <?php if ($user_role === 'admin' || $_SESSION['user']['name'] === 'admin'): ?>
+			<!-- Вставляем секцию нашего нового интерактивного монитора -->
+            <section id="production-monitor" class="tab-content" style="display: none;">
+                <?php include 'components/monitor.php'; ?>
+            </section>
             <section id="admin" class="tab-content" style="display: none;">
                 <?php include 'components/admin.php'; ?>
             </section>

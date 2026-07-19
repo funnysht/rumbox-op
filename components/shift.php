@@ -16,230 +16,450 @@ $user_ws = (int)($_SESSION['user']['current_workshop'] ?? 1);
 $ws_info = $WORKSHOPS_DB[$user_ws] ?? null;
 $username = $_SESSION['user']['name'] ?? 'Рабочий';
 
-// Фильтруем номенклатуру ТОЛЬКО текущего цеха пользователя
+// Фильтруем номенклатуру ТОЛЬКО текущего цеха пользователя (для старого режима)
 $my_items = array_filter($all_items, function($item) use ($user_ws) {
     return (int)($item['workshop_id'] ?? 0) === $user_ws;
 });
 
-// === ОБРАБОТЧИК ДЕЙСТВИЙ СМЕНЫ ===
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['shift_action'])) {
-    $action = $_POST['shift_action'];
+// ==========================================
+// СБОР АКТИВНЫХ ЗАДАЧ ПО ЗАКАЗАМ И СПИСКА ОРДЕРОВ
+// ==========================================
+$dbJsonDir = __DIR__ . '/../db_json';
+$my_active_tasks = [];
+$available_orders = []; // Для фильтра: [id => ['name' => ..., 'count' => ...]]
 
-    // --- ЛОГИКА: ПРОИЗВОДСТВО ---
-    if ($action === 'produce') {
-        $raw_id = (int)($_POST['raw_item_id'] ?? 0);   // Что потратили
-        $raw_qty = (int)($_POST['raw_qty'] ?? 0);       // Сколько потратили
-        $prod_id = (int)($_POST['prod_item_id'] ?? 0); // Что получили
-        $prod_qty = (int)($_POST['prod_qty'] ?? 0);     // Сколько получили
+if (is_dir($dbJsonDir)) {
+    $dirs = scandir($dbJsonDir);
+    foreach ($dirs as $dir) {
+        if ($dir !== '.' && $dir !== '..' && is_dir($dbJsonDir . '/' . $dir)) {
+            $ordersFile = $dbJsonDir . '/' . $dir . '/orders.json';
+            if (file_exists($ordersFile)) {
+                $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
+                foreach ($orders as $orderId => $order) {
+                    $tasks = $order['tasks'] ?? [];
+                    foreach ($tasks as $taskId => $task) {
+                        // Фильтруем: только наш цех И только невыполненные задачи
+                        if ((int)($task['workshop'] ?? 0) === $user_ws && $task['status'] !== 'COMPLETED') {
+                            $productLabel = $order['product_name'] ?? $order['product_id'];
+                            
+                            $my_active_tasks[] = array_merge($task, [
+                                'order_id' => $orderId,
+                                'folder' => $dir,
+                                'product_name' => $productLabel
+                            ]);
 
-        if ($raw_id <= 0 || $raw_qty <= 0 || $prod_id <= 0 || $prod_qty <= 0) {
-            header("Location: index.php");
-            exit;
-        }
-
-        // Ищем индексы в глобальном массиве
-        $raw_idx = null; $prod_idx = null;
-        foreach ($all_items as $idx => $item) {
-            if ((int)$item['id'] === $raw_id) $raw_idx = $idx;
-            if ((int)$item['id'] === $prod_id) $prod_idx = $idx;
-        }
-
-        if ($raw_idx === null || $prod_idx === null) {
-            $_SESSION['shift_error'] = "🚨 Ошибка: Компоненты не найдены в базе.";
-            header("Location: index.php");
-            exit;
-        }
-
-        // Проверяем, хватает ли сырья
-        if ((int)$all_items[$raw_idx]['qty'] < $raw_qty) {
-            $_SESSION['shift_error'] = "🚨 Недостаточно сырья «{$all_items[$raw_idx]['name']}»! В наличии: {$all_items[$raw_idx]['qty']} шт.";
-            header("Location: index.php");
-            exit;
-        }
-
-        // Списываем сырье и начисляем продукцию
-        $all_items[$raw_idx]['qty'] -= $raw_qty;
-        $all_items[$prod_idx]['qty'] += $prod_qty;
-
-        $db_data['items'] = $all_items;
-        save_json(STOCKS_FILE, $db_data);
-
-        // Пишем лог
-        $all_logs = load_json(HISTORY_FILE);
-        $all_logs[] = [
-            "time" => date("Y-m-d H:i:s"),
-            "user" => $username,
-            "workshop" => $user_ws,
-            "item" => "Произведено: {$all_items[$prod_idx]['name']} (+{$prod_qty}), списано: {$all_items[$raw_idx]['name']} (-{$raw_qty})",
-            "qty" => $prod_qty
-        ];
-        save_json(HISTORY_FILE, $all_logs);
-
-        $_SESSION['shift_success'] = "🔨 Задание выполнено! Произведено {$prod_qty} шт., сырье списано.";
-    }
-
-    // --- ЛОГИКА: ПЕРЕМЕЩЕНИЕ ---
-    if ($action === 'transfer') {
-        $transfer_id = (int)($_POST['transfer_item_id'] ?? 0);
-        $qty = (int)($_POST['qty'] ?? 0);
-        $target_ws = (int)($_POST['target_workshop'] ?? 0);
-
-        if ($transfer_id <= 0 || $qty <= 0 || $target_ws <= 0 || $target_ws === $user_ws) {
-            header("Location: index.php");
-            exit;
-        }
-
-        $source_idx = null;
-        foreach ($all_items as $idx => $item) {
-            if ((int)$item['id'] === $transfer_id) { $source_idx = $idx; break; }
-        }
-
-        if ($source_idx === null) {
-            $_SESSION['shift_error'] = "🚨 Ошибка: Деталь не найдена.";
-            header("Location: index.php");
-            exit;
-        }
-
-        if ((int)$all_items[$source_idx]['qty'] < $qty) {
-            $_SESSION['shift_error'] = "🚨 Нельзя переместить {$qty} шт. В наличии только: {$all_items[$source_idx]['qty']} шт.";
-            header("Location: index.php");
-            exit;
-        }
-
-        $item_name = $all_items[$source_idx]['name'];
-
-        // Списываем у себя
-        $all_items[$source_idx]['qty'] -= $qty;
-
-        // Ищем такую же деталь в цеху-получателе
-        $target_idx = null;
-        foreach ($all_items as $idx => $item) {
-            if ($item['name'] === $item_name && (int)$item['workshop_id'] === $target_ws) {
-                $target_idx = $idx;
-                break;
+                            // Собираем статистику для фильтра
+                            if (!isset($available_orders[$orderId])) {
+                                $available_orders[$orderId] = [
+                                    'name' => $productLabel,
+                                    'count' => 0
+                                ];
+                            }
+                            $available_orders[$orderId]['count']++;
+                        }
+                    }
+                }
             }
         }
-
-        // Если у получателя такой позиции еще не было — создаем запись с новым ID
-        if ($target_idx === null) {
-            $max_id = 0;
-            foreach ($all_items as $item) { 
-                if ((int)$item['id'] > $max_id) $max_id = (int)$item['id']; 
-            }
-            $all_items[] = [
-                "id" => $max_id + 1,
-                "name" => $item_name,
-                "workshop_id" => $target_ws,
-                "qty" => $qty
-            ];
-        } else {
-            $all_items[$target_idx]['qty'] += $qty;
-        }
-
-        $db_data['items'] = $all_items;
-        save_json(STOCKS_FILE, $db_data);
-
-        // Лог
-        $all_logs = load_json(HISTORY_FILE);
-        $all_logs[] = [
-            "time" => date("Y-m-d H:i:s"),
-            "user" => $username,
-            "workshop" => $user_ws,
-            "item" => "Перемещение в «" . $WORKSHOPS_DB[$target_ws]['name'] . "»: " . $item_name,
-            "qty" => -$qty
-        ];
-        save_json(HISTORY_FILE, $all_logs);
-
-        $_SESSION['shift_success'] = "🚀 Успешно перемещено {$qty} шт. в цех «{$WORKSHOPS_DB[$target_ws]['name']}»";
     }
-
-    header("Location: index.php");
-    exit;
 }
+$my_active_tasks = array_reverse($my_active_tasks);
 ?>
 
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 20px; margin-bottom: 25px;">
+<style>
+    /* Мобильная адаптация и UI под ТСД */
+    :root {
+        --mobile-padding: 12px;
+    }
+
+    /* Тумблер режимов — более компактный на мобильных */
+    .toggle-switch-container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #1c1c1f;
+        padding: 10px var(--mobile-padding);
+        border-radius: 10px;
+        border: 1px solid var(--border-color);
+        margin-bottom: 15px;
+    }
+    .toggle-label-text {
+        font-weight: 600;
+        font-size: 0.85rem;
+        color: #ff9800;
+        max-width: 75%;
+    }
+    .ios-switch {
+        position: relative;
+        display: inline-block;
+        width: 46px;
+        height: 26px;
+        flex-shrink: 0;
+    }
+    .ios-switch input { opacity: 0; width: 0; height: 0; }
+    .ios-slider {
+        position: absolute;
+        cursor: pointer;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background-color: #3f3f46;
+        transition: .2s;
+        border-radius: 30px;
+    }
+    .ios-slider:before {
+        position: absolute;
+        content: "";
+        height: 20px;
+        width: 20px;
+        left: 3px;
+        bottom: 3px;
+        background-color: white;
+        transition: .2s;
+        border-radius: 50%;
+    }
+    input:checked + .ios-slider { background-color: #3b82f6; }
+    input:checked + .ios-slider:before { transform: translateX(20px); }
+
+    /* Блок быстрой фильтрации для ТСД */
+    .mobile-filter-box {
+        background: #141416;
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid #2a2a35;
+        margin-bottom: 15px;
+    }
+    .mobile-filter-box label {
+        display: block;
+        font-size: 0.8rem;
+        color: #a1a1aa;
+        margin-bottom: 6px;
+        font-weight: bold;
+        text-transform: uppercase;
+    }
+    .mobile-select {
+        width: 100%;
+        padding: 12px; /* Крупная зона тапа */
+        background: #1c1c1f;
+        color: #fff;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        font-size: 0.95rem;
+        font-weight: 600;
+        outline: none;
+    }
+
+    /* Мобильные карточки задач */
+    .task-order-card {
+        background: #181822;
+        border: 1px solid #2a2a35;
+        border-radius: 10px;
+        padding: var(--mobile-padding);
+        margin-bottom: 12px;
+        display: flex;
+        flex-direction: column; /* Исключительно вертикальный стек на ТСД */
+        gap: 12px;
+    }
+    .task-meta {
+        width: 100%;
+    }
+    .task-header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    .task-status-pill {
+        padding: 3px 6px;
+        border-radius: 4px;
+        font-size: 0.7rem;
+        font-weight: 800;
+        text-transform: uppercase;
+    }
+    .task-status-pill.ready { background: #1e3a8a; color: #60a5fa; }
+    .task-status-pill.progressing { background: #7c2d12; color: #fb923c; }
+
+    /* Оптимизация формы ввода для пальцев */
+    .quick-submit-form {
+        display: grid;
+        grid-template-columns: 1fr 1fr; /* Крупные кнопки в ряд */
+        gap: 10px;
+        background: #101014;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #2a2a35;
+        align-items: center;
+    }
+    .input-qty-wrapper {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+    .input-qty-wrapper span {
+        font-size: 0.7rem;
+        color: #9e9eb0;
+    }
+    .quick-submit-form input[type="number"] {
+        width: 100%;
+        padding: 12px 8px; /* Крупный инпут для ТСД */
+        background: #1c1c1f;
+        border: 1px solid #3f3f46;
+        color: white;
+        border-radius: 6px;
+        font-size: 1.1rem;
+        font-weight: bold;
+        text-align: center;
+        margin: 0;
+    }
+    .btn-mobile-submit {
+        width: 100%;
+        padding: 12px var(--mobile-padding);
+        font-size: 1rem;
+        font-weight: bold;
+        border-radius: 6px;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    /* Мобильная адаптация старого режима */
+    .manual-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    .mobile-form-group {
+        margin-bottom: 12px;
+    }
+    .mobile-form-group label {
+        display: block;
+        font-size: 0.8rem;
+        margin-bottom: 4px;
+        font-weight: bold;
+    }
+</style>
+
+<!-- Переключатель режимов работы смены -->
+<div class="toggle-switch-container">
+    <div class="toggle-label-text" id="shift-mode-title">📋 Режим: Заказы производства</div>
+    <label class="ios-switch">
+        <input type="checkbox" id="mode-toggle-checkbox" onchange="toggleShiftMode(this.checked)">
+        <span class="ios-slider"></span>
+    </label>
+</div>
+
+<!-- ========================================== -->
+<!-- РЕЖИМ 1: РАБОТА ПО ЗАКАЗАМ (ПО УМОЛЧАНИЮ)  -->
+<!-- ========================================== -->
+<div id="mode-orders-block" style="display: block;">
     
-    <!-- ФОРМА ПРОИЗВОДСТВА -->
-    <div class="card">
-        <h3>🔨 Производство продукции</h3>
-        <form method="POST" action="" style="margin-top: 15px;">
-            <input type="hidden" name="shift_action" value="produce">
-            
-            <label style="font-size: 0.85rem; font-weight: bold;">1. Что тратим (Сырьё):</label>
-            <select name="raw_item_id" required style="width:100%; padding:8px; margin-bottom:10px; background:#1c1c1f; color:#fff; border:1px solid var(--border-color); border-radius:6px;">
-                <option value="" disabled selected>-- Выберите сырьё --</option>
-                <?php foreach ($my_items as $item): ?>
-                    <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (остаток: <?php echo $item['qty']; ?>)</option>
-                <?php endforeach; ?>
-            </select>
-
-            <label style="font-size: 0.85rem; font-weight: bold;">Сколько тратим (кол-во):</label>
-            <input type="number" name="raw_qty" min="1" value="1" required style="width:100%; margin-bottom:15px;">
-
-            <label style="font-size: 0.85rem; font-weight: bold;">2. Что получаем (Продукт):</label>
-            <select name="prod_item_id" required style="width:100%; padding:8px; margin-bottom:10px; background:#1c1c1f; color:#fff; border:1px solid var(--border-color); border-radius:6px;">
-                <option value="" disabled selected>-- Выберите результат --</option>
-                <?php foreach ($my_items as $item): ?>
-                    <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?></option>
-                <?php endforeach; ?>
-            </select>
-
-            <label style="font-size: 0.85rem; font-weight: bold;">Сколько выпустили (кол-во):</label>
-            <input type="number" name="prod_qty" min="1" value="1" required style="width:100%; margin-bottom:15px;">
-
-            <button type="submit" class="btn btn-success" style="width: 100%; padding: 10px;">🔨 Зафиксировать выпуск</button>
-        </form>
-    </div>
-
-    <!-- ФОРМА ПЕРЕМЕЩЕНИЯ -->
-    <div class="card">
-        <h3>🚀 Перемещение в другой цех</h3>
-        <form method="POST" action="" style="margin-top: 15px;">
-            <input type="hidden" name="shift_action" value="transfer">
-
-            <label style="font-size: 0.85rem; font-weight: bold;">Что перемещаем:</label>
-            <select name="transfer_item_id" required style="width:100%; padding:8px; margin-bottom:10px; background:#1c1c1f; color:#fff; border:1px solid var(--border-color); border-radius:6px;">
-                <option value="" disabled selected>-- Выберите деталь --</option>
-                <?php foreach ($my_items as $item): ?>
-                    <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (доступно: <?php echo $item['qty']; ?>)</option>
-                <?php endforeach; ?>
-            </select>
-
-            <label style="font-size: 0.85rem; font-weight: bold;">Количество:</label>
-            <input type="number" name="qty" min="1" value="1" required style="width:100%; margin-bottom:10px;">
-
-            <label style="font-size: 0.85rem; font-weight: bold;">Куда передаём (Цех-получатель):</label>
-            <select name="target_workshop" required style="width:100%; padding:8px; margin-bottom:15px; background:#1c1c1f; color:#fff; border:1px solid var(--border-color); border-radius:6px;">
-                <option value="" disabled selected>-- Выберите цех --</option>
-                <?php foreach ($WORKSHOPS_DB as $id => $info): ?>
-                    <?php if ((int)$id !== $user_ws): ?>
-                        <option value="<?php echo $id; ?>">🏭 <?php echo htmlspecialchars($info['name']); ?></option>
-                    <?php endif; ?>
-                <?php endforeach; ?>
-            </select>
-
-            <button type="submit" class="btn" style="width: 100%; padding: 10px; background: #3b82f6; color: white;">🚀 Отправить на следующий этап</button>
-        </form>
-    </div>
-</div>
-
-<!-- ТЕКУЩИЕ ОСТАТКИ ЦЕХА -->
-<div class="card">
-    <h3>📦 Актуальные остатки участка: <?php echo htmlspecialchars($ws_info['name'] ?? ''); ?></h3>
-    <div style="margin-top: 15px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px;">
-        <?php if (!empty($my_items)): ?>
-            <?php foreach ($my_items as $item): ?>
-                <?php $is_low = ((int)$item['qty'] < 15); ?>
-                <div style="background: #1c1c1f; border: 1px solid <?php echo $is_low ? '#f87171' : 'var(--border-color)'; ?>; padding: 12px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
-                    <div>
-                        <div style="font-weight: bold; font-size: 0.9rem;"><?php echo htmlspecialchars($item['name']); ?></div>
-                    </div>
-                    <span style="font-size: 1.1rem; font-weight: bold; color: <?php echo $is_low ? '#f87171' : '#4ade80'; ?>;"><?php echo $item['qty']; ?> шт</span>
-                </div>
+    <!-- Мобильный фильтр по ордерам -->
+    <div class="mobile-filter-box">
+        <label for="order-filter-select">🎯 Фильтр по производственному заказу:</label>
+        <select id="order-filter-select" class="mobile-select" onchange="filterTasksByOrder(this.value)">
+            <option value="all">-- Все активные заказы (<?php echo count($my_active_tasks); ?>) --</option>
+            <?php foreach ($available_orders as $id => $info): ?>
+                <option value="<?php echo htmlspecialchars($id); ?>">
+                    📦 <?php echo htmlspecialchars($id); ?> — <?php echo htmlspecialchars($info['name']); ?> [<?php echo $info['count']; ?>]
+                </option>
             <?php endforeach; ?>
-        <?php else: ?>
-            <p style="color: var(--text-muted); font-style: italic;">Номенклатура для этого цеха не заведена.</p>
-        <?php endif; ?>
+        </select>
+    </div>
+
+    <div class="card" style="padding: var(--mobile-padding);">
+        <h3 style="font-size: 1.1rem; margin-bottom: 10px;">📋 Задачи цеха: <?php echo htmlspecialchars($ws_info['name'] ?? ''); ?></h3>
+
+        <div id="tasks-container">
+            <?php if (!empty($my_active_tasks)): ?>
+<?php foreach ($my_active_tasks as $task): 
+    $produced = (float)($task['qty_produced'] ?? 0);
+    $total = (float)($task['qty_to_produce'] ?? 1);
+    $remains = $total - $produced;
+    $status_class = strtolower($task['status']);
+    
+    // Исправленный понятный перевод статусов для рабочего
+    $status_ru = ($task['status'] === 'READY') ? 'Можно делать' : 'В процессе';
+?>
+    <div class="task-order-card" data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>">
+        <div class="task-meta">
+            <div class="task-header-row">
+                <!-- Класс оставляем старый для CSS-стилей, меняем только текст -->
+                <span class="task-status-pill <?php echo $status_class; ?>"><?php echo $status_ru; ?></span>
+                <strong style="color: #ff9800; font-family: monospace; font-size: 1rem;"><?php echo htmlspecialchars($task['order_id']); ?></strong>
+            </div>
+            
+            <div style="font-size: 0.95rem; font-weight: bold; margin-bottom: 6px;">
+                <span style="color: #8a8a9a; font-weight: normal;">Оп:</span> <span style="color: #4caf50;"><?php echo htmlspecialchars($task['operation']); ?></span>
+            </div>
+            
+            <div style="font-size: 0.85rem; color: #e4e4e7; margin-bottom: 6px; line-height: 1.3;">
+                Выпуск: <strong>[<?php echo htmlspecialchars($task['output_item_id']); ?>]</strong> <?php echo htmlspecialchars($task['output_item_name']); ?>
+            </div>
+            
+            <div style="font-size: 0.8rem; color: #a1a1aa; background: #202026; padding: 6px; border-radius: 4px; text-align: center;">
+                Сделано: <strong style="color:#fff;"><?php echo $produced; ?></strong> из <strong><?php echo $total; ?></strong> | Осталось: <strong style="color:#4ade80;"><?php echo $remains; ?></strong>
+            </div>
+        </div>
+
+        <!-- Форма быстрой сдачи количества -->
+        <form method="POST" action="index.php" class="quick-submit-form">
+            <input type="hidden" name="action_complete_task" value="1">
+            <input type="hidden" name="folder" value="<?php echo htmlspecialchars($task['folder']); ?>">
+            <input type="hidden" name="order_id" value="<?php echo htmlspecialchars($task['order_id']); ?>">
+            <input type="hidden" name="task_id" value="<?php echo htmlspecialchars($task['task_id']); ?>">
+            
+            <div class="input-qty-wrapper">
+                <span>Кол-во</span>
+                <input type="number" name="qty" min="0.01" step="any" value="<?php echo $remains; ?>" required>
+            </div>
+            <button type="submit" class="btn btn-success btn-mobile-submit">🔨 Сдать</button>
+        </form>
+    </div>
+<?php endforeach; ?>
+
+            <?php else: ?>
+                <div id="no-tasks-alert" style="padding: 20px; text-align: center; color: #6e6e80; background: #101014; border-radius: 6px; border: 1px dashed #2a2a35; font-size: 0.9rem;">
+                    📭 Нет активных задач для вашего цеха.
+                </div>
+            <?php endif; ?>
+            
+            <!-- Заглушка на случай, если фильтр скрыл всё -->
+            <div id="filter-empty-alert" style="display: none; padding: 20px; text-align: center; color: #6e6e80; background: #101014; border-radius: 6px; border: 1px dashed #2a2a35; font-size: 0.9rem;">
+                🔍 В выбранном заказе нет доступных задач для вашего цеха.
+            </div>
+        </div>
     </div>
 </div>
+
+<!-- ========================================== -->
+<!-- РЕЖИМ 2: СТАРЫЙ РЕЖИМ (ЗАГЛУШКА ДЛЯ ТСД)   -->
+<!-- ========================================== -->
+<div id="mode-manual-block" style="display: none;">
+    <div class="manual-grid">
+        
+        <!-- ФОРМА ПРОИЗВОДСТВА -->
+        <div class="card" style="padding: var(--mobile-padding);">
+            <h3 style="font-size: 1rem;">🔨 Выпуск (Ручной)</h3>
+            <form method="POST" action="" style="margin-top: 10px;">
+                <input type="hidden" name="shift_action" value="produce">
+                
+                <div class="mobile-form-group">
+                    <label>1. Что тратим (Сырьё):</label>
+                    <select name="raw_item_id" required class="mobile-select">
+                        <option value="" disabled selected>-- Выберите сырьё --</option>
+                        <?php foreach ($my_items as $item): ?>
+                            <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo $item['qty']; ?> шт)</option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="mobile-form-group">
+                    <label>Сколько тратим:</label>
+                    <input type="number" name="raw_qty" min="1" value="1" required style="width:100%; padding:10px;">
+                </div>
+
+                <div class="mobile-form-group">
+                    <label>2. Что получаем:</label>
+                    <select name="prod_item_id" required class="mobile-select">
+                        <option value="" disabled selected>-- Выберите результат --</option>
+                        <?php foreach ($my_items as $item): ?>
+                            <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="mobile-form-group">
+                    <label>Сколько выпустили:</label>
+                    <input type="number" name="prod_qty" min="1" value="1" required style="width:100%; padding:10px;">
+                </div>
+
+                <button type="submit" class="btn btn-success" style="width: 100%; padding: 12px; font-weight: bold;">🔨 Провести выпуск</button>
+            </form>
+        </div>
+
+        <!-- ФОРМА ПЕРЕМЕЩЕНИЯ -->
+        <div class="card" style="padding: var(--mobile-padding);">
+            <h3 style="font-size: 1rem;">🚀 Перемещение</h3>
+            <form method="POST" action="" style="margin-top: 10px;">
+                <input type="hidden" name="shift_action" value="transfer">
+
+                <div class="mobile-form-group">
+                    <label>Что перемещаем:</label>
+                    <select name="transfer_item_id" required class="mobile-select">
+                        <option value="" disabled selected>-- Выберите деталь --</option>
+                        <?php foreach ($my_items as $item): ?>
+                            <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo $item['qty']; ?> шт)</option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="mobile-form-group">
+                    <label>Количество:</label>
+                    <input type="number" name="qty" min="1" value="1" required style="width:100%; padding:10px;">
+                </div>
+
+                <div class="mobile-form-group">
+                    <label>Куда (Цех-получатель):</label>
+                    <select name="target_workshop" required class="mobile-select">
+                        <option value="" disabled selected>-- Выберите цех --</option>
+                        <?php foreach ($WORKSHOPS_DB as $id => $info): ?>
+                            <?php if ((int)$id !== $user_ws): ?>
+                                <option value="<?php echo $id; ?>">🏭 <?php echo htmlspecialchars($info['name']); ?></option>
+                            <?php endif; ?>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn" style="width: 100%; padding: 12px; background: #3b82f6; color: white; font-weight: bold;">🚀 Отправить детали</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+// Быстрая фильтрация на клиенте (без перезагрузки страницы)
+function filterTasksByOrder(selectedOrderId) {
+    const cards = document.querySelectorAll('.task-order-card');
+    const emptyAlert = document.getElementById('filter-empty-alert');
+    const globalNoTasks = document.getElementById('no-tasks-alert');
+    
+    // Если изначально задач вообще не было — ничего не делаем
+    if (globalNoTasks) return;
+
+    let visibleCount = 0;
+
+    cards.forEach(card => {
+        const cardOrderId = card.getAttribute('data-order-id');
+        if (selectedOrderId === 'all' || cardOrderId === selectedOrderId) {
+            card.style.display = 'flex';
+            visibleCount++;
+        } else {
+            card.style.display = 'none';
+        }
+    });
+
+    // Показываем заглушку, если по выбранному заказу ничего нет
+    if (visibleCount === 0) {
+        emptyAlert.style.display = 'block';
+    } else {
+        emptyAlert.style.display = 'none';
+    }
+}
+
+// Переключение глобального режима
+function toggleShiftMode(isManualMode) {
+    const titleEl = document.getElementById('shift-mode-title');
+    const ordersBlock = document.getElementById('mode-orders-block');
+    const manualBlock = document.getElementById('mode-manual-block');
+
+    if (isManualMode) {
+        titleEl.textContent = '⚙️ Режим: Ручные транзакции';
+        ordersBlock.style.display = 'none';
+        manualBlock.style.display = 'block';
+    } else {
+        titleEl.textContent = '📋 Режим: Заказы производства';
+        ordersBlock.style.display = 'block';
+        manualBlock.style.display = 'none';
+    }
+}
+</script>
