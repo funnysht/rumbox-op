@@ -187,12 +187,12 @@ class ProductionCore {
         return $this->orders[$orderId];
     }
 
-    // ==========================================
-    // 4. ДВИЖОК ДИНАМИЧЕСКИХ ТРИГГЕРОВ (ЖИЗНЕННЫЙ ЦИКЛ)
+// ==========================================
+    // ДВИЖОК ДИНАМИЧЕСКИХ ТРИГГЕРОВ (ПОТОКОВЫЙ РАСЧЕТ)
     // ==========================================
 
     /**
-     * Сдача количества (в том числе частичная)
+     * Сдача количества (потоковая, с учетом задела предыдущих шагов)
      */
     public function completeTask(string $orderId, string $taskId, float $qty): array {
         if (!isset($this->orders[$orderId])) {
@@ -211,119 +211,157 @@ class ProductionCore {
             throw new Exception("Нельзя сдать задачу со статусом " . $task['status']);
         }
 
+        // --- КРИТИЧЕСКИЙ ДЕФЕКТ ИСПРАВЛЕН ТУТ ---
+        // Проверяем, сколько полуфабрикатов реально доступно с предыдущих шагов
+        if (!empty($task['depends_on'])) {
+            foreach ($task['depends_on'] as $depId) {
+                $depTask = $order['tasks'][$depId];
+                
+                // Рассчитываем, сколько единиц готовой продукции (для текущего шага) обеспечивает parent-задача
+                // Нам нужно знать коэффициент пропорции.
+                // total_qty текущего инпута к qty_to_produce родителя.
+                $qtyPerUnit = 1.0;
+                foreach ($task['inputs'] as $input) {
+                    if ($input['item_id'] === $depTask['output_item_id']) {
+                        // Сколько нужно этого инпута на весь объем текущей задачи
+                        $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
+                        break;
+                    }
+                }
+
+                $parentProduced = (float)($depTask['qty_produced'] ?? 0);
+                $currentProduced = (float)($task['qty_produced'] ?? 0);
+                
+                // Сколько максимльно штук текущей задачи обеспечено производством родительской задачи
+                $maxPossibleByParent = $parentProduced / $qtyPerUnit;
+                
+                // Доступный сейчас остаток задела для взятия в работу
+                $availableBuffer = $maxPossibleByParent - $currentProduced;
+
+                if ($qty > ($availableBuffer + 0.0001)) { // Небольшой допуск на float
+                    throw new Exception("Ошибка: Нельзя взять в работу $qty шт. Предыдущий шаг выдал задел только на " . round($availableBuffer, 2) . " шт.");
+                }
+            }
+        }
+
         // Накапливаем прогресс сданного
         $currentProduced = (float)($task['qty_produced'] ?? 0);
         $task['qty_produced'] = $currentProduced + $qty;
 
-        // Если план закрыт полностью — переводим в COMPLETED и пересчитываем граф дальше
-        if ($task['qty_produced'] >= $task['qty_to_produce']) {
+        // Если план закрыт полностью — переводим в COMPLETED
+        if ($task['qty_produced'] >= $task['qty_to_produce'] - 0.0001) {
             $task['status'] = 'COMPLETED';
-            $this->recalculateGraphStatuses($order);
         }
+
+        // Пересчитываем статусы для следующих шагов, открывая им возможность частичной сдачи
+        $this->recalculateGraphStatuses($order);
 
         $this->save('orders');
         return $order;
     }
-
     /**
      * Прямая корректировка сданного количества из модалки
      */
-    public function updateTaskProgress(string $orderId, string $taskId, float $qty): array {
-        if (!isset($this->orders[$orderId])) {
-            throw new Exception("Заказ $orderId не найден.");
-        }
-
-        $order = &$this->orders[$orderId];
-        if (!isset($order['tasks'][$taskId])) {
-            throw new Exception("Задача $taskId не существует.");
-        }
-
-        $task = &$order['tasks'][$taskId];
-        $task['qty_produced'] = max(0.0, $qty);
-
-        // Если ручное количество покрывает план — закрываем шаг
-        if ($task['qty_produced'] >= $task['qty_to_produce']) {
-            $task['status'] = 'COMPLETED';
-        } else {
-            // Если уменьшили ниже плана — возвращаем её статус обратно в READY
-            $task['status'] = 'READY';
-        }
-
-        // Пересчитываем каскад зависимостей
-        $this->recalculateGraphStatuses($order);
-        $this->save('orders');
-        return $order;
+public function updateTaskProgress(string $orderId, string $taskId, float $qty): array {
+    if (!isset($this->orders[$orderId])) {
+        throw new Exception("Заказ $orderId не найден.");
+    }
+    $order = &$this->orders[$orderId];
+    if (!isset($order['tasks'][$taskId])) {
+        throw new Exception("Задача $taskId не существует.");
     }
 
-    /**
-     * Полный сброс прогресса и статуса операции
-     */
-    public function resetTaskStatus(string $orderId, string $taskId): array {
-        if (!isset($this->orders[$orderId])) {
-            throw new Exception("Заказ $orderId не найден.");
-        }
+    $task = &$order['tasks'][$taskId];
+    $task['qty_produced'] = max(0.0, $qty);
 
-        $order = &$this->orders[$orderId];
-        if (!isset($order['tasks'][$taskId])) {
-            throw new Exception("Задача $taskId не существует.");
-        }
+    // Никаких ручных назначений READY/COMPLETED здесь!
+    // Просто сбрасываем статус в дефолт, перерасчет сделает всё сам
+    $task['status'] = 'WAITING'; 
 
-        // Сбрасываем сданное количество
-        $order['tasks'][$taskId]['qty_produced'] = 0.0;
-        
-        // Каскадный сброс статусов (все последующие связанные шаги переведутся обратно в WAITING)
-        $this->recalculateGraphStatuses($order);
-        $this->save('orders');
-        return $order;
+    $this->recalculateGraphStatuses($order);
+    $this->save('orders');
+    return $order;
+}
+
+public function resetTaskStatus(string $orderId, string $taskId): array {
+    if (!isset($this->orders[$orderId])) {
+        throw new Exception("Заказ $orderId не найден.");
+    }
+    $order = &$this->orders[$orderId];
+    if (!isset($order['tasks'][$taskId])) {
+        throw new Exception("Задача $taskId не существует.");
     }
 
-    /**
-     * Вспомогательный метод каскадного пересчета статусов графа
+    $order['tasks'][$taskId]['qty_produced'] = 0.0;
+    $order['tasks'][$taskId]['status'] = 'WAITING'; // Сброс в исходное состояние
+    
+    $this->recalculateGraphStatuses($order);
+    $this->save('orders');
+    return $order;
+}
+
+/**
+     * Вспомогательный метод потокового пересчета статусов графа
      */
     private function recalculateGraphStatuses(array &$order): void {
         $changed = true;
-        $maxPasses = 15; // Запас проходов по цепочке для сложного графа
+        $maxPasses = 15;
         
         while ($changed && $maxPasses-- > 0) {
             $changed = false;
             
             foreach ($order['tasks'] as $id => &$task) {
                 $oldStatus = $task['status'];
+                $currentProduced = (float)($task['qty_produced'] ?? 0);
 
-                // Если задача уже была помечена как COMPLETED, то при обычном расчете мы ее не трогаем,
-                // за исключением случая, когда одна из ее родительских задач была сброшена.
-                $hasIncompleteDependency = false;
-                if (!empty($task['depends_on'])) {
-                    foreach ($task['depends_on'] as $depId) {
-                        if (($order['tasks'][$depId]['status'] ?? '') !== 'COMPLETED') {
-                            $hasIncompleteDependency = true;
-                            break;
-                        }
+                // Если задача уже полностью выполнена — её статус окончательный
+                if ($currentProduced >= $task['qty_to_produce'] - 0.0001) {
+                    if ($task['status'] !== 'COMPLETED') {
+                        $task['status'] = 'COMPLETED';
+                        $changed = true;
                     }
-                }
-
-                // Если у COMPLETED задачи вдруг сломалась зависимость (родителя сбросили) — откатываем её в WAITING
-                if ($oldStatus === 'COMPLETED' && $hasIncompleteDependency) {
-                    $task['status'] = 'WAITING';
-                    $changed = true;
                     continue;
                 }
 
-                // Для всех остальных не-COMPLETED задач рассчитываем их штатный статус
-                if ($task['status'] !== 'COMPLETED') {
-                    if (empty($task['depends_on'])) {
-                        $task['status'] = 'READY';
-                    } else {
-                        if ($hasIncompleteDependency) {
-                            $task['status'] = 'WAITING';
-                        } else {
-                            $task['status'] = 'READY';
-                        }
-                    }
+                // Если это первый шаг (зависимостей нет), он всегда READY
+                if (empty($task['depends_on'])) {
+                    $task['status'] = 'READY';
+                    if ($task['status'] !== $oldStatus) $changed = true;
+                    continue;
+                }
 
-                    if ($task['status'] !== $oldStatus) {
-                        $changed = true;
-                    }
+				$allDependenciesSatisfied = true;
+
+				foreach ($task['depends_on'] as $depId) {
+    				$depTask = $order['tasks'][$depId];
+    
+    				$qtyPerUnit = 1.0;
+    				foreach ($task['inputs'] as $input) {
+        				if ($input['item_id'] === $depTask['output_item_id']) {
+            			$qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
+            			break;
+        				}
+    				}
+
+    			$parentProduced = (float)($depTask['qty_produced'] ?? 0);
+    			$maxPossibleByParent = $parentProduced / $qtyPerUnit;
+    
+    			// Если хотя бы один родительский цех не обеспечил текущий прогресс с запасом — задела нет!
+    				if ($maxPossibleByParent <= ($currentProduced + 0.0001)) {
+        				$allDependenciesSatisfied = false;
+        				break; // Дальше проверять нет смысла
+    				}
+				}
+
+				// Потоковая магия: если ВСЕ компоненты имеют задел, задача переходит в READY
+				if ($allDependenciesSatisfied) {
+    				$task['status'] = 'READY';
+				} else {
+    				$task['status'] = 'WAITING';
+				}
+
+                if ($task['status'] !== $oldStatus) {
+                    $changed = true;
                 }
             }
         }

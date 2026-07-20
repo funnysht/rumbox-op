@@ -176,6 +176,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
         text-transform: uppercase;
     }
     .task-status-pill.ready { background: #1e3a8a; color: #60a5fa; }
+    .task-status-pill.waiting { background: #27272a; color: #a1a1aa; }
     .task-status-pill.progressing { background: #7c2d12; color: #fb923c; }
 
     /* Оптимизация формы ввода для пальцев */
@@ -220,6 +221,9 @@ $my_active_tasks = array_reverse($my_active_tasks);
         display: flex;
         align-items: center;
         justify-content: center;
+        border: none;
+        cursor: pointer;
+        transition: background-color 0.2s;
     }
 
     /* Мобильная адаптация старого режима */
@@ -271,51 +275,57 @@ $my_active_tasks = array_reverse($my_active_tasks);
 
         <div id="tasks-container">
             <?php if (!empty($my_active_tasks)): ?>
-<?php foreach ($my_active_tasks as $task): 
-    $produced = (float)($task['qty_produced'] ?? 0);
-    $total = (float)($task['qty_to_produce'] ?? 1);
-    $remains = $total - $produced;
-    $status_class = strtolower($task['status']);
-    
-    // Исправленный понятный перевод статусов для рабочего
-    $status_ru = ($task['status'] === 'READY') ? 'Можно делать' : 'В процессе';
-?>
-    <div class="task-order-card" data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>">
-        <div class="task-meta">
-            <div class="task-header-row">
-                <!-- Класс оставляем старый для CSS-стилей, меняем только текст -->
-                <span class="task-status-pill <?php echo $status_class; ?>"><?php echo $status_ru; ?></span>
-                <strong style="color: #ff9800; font-family: monospace; font-size: 1rem;"><?php echo htmlspecialchars($task['order_id']); ?></strong>
-            </div>
-            
-            <div style="font-size: 0.95rem; font-weight: bold; margin-bottom: 6px;">
-                <span style="color: #8a8a9a; font-weight: normal;">Оп:</span> <span style="color: #4caf50;"><?php echo htmlspecialchars($task['operation']); ?></span>
-            </div>
-            
-            <div style="font-size: 0.85rem; color: #e4e4e7; margin-bottom: 6px; line-height: 1.3;">
-                Выпуск: <strong>[<?php echo htmlspecialchars($task['output_item_id']); ?>]</strong> <?php echo htmlspecialchars($task['output_item_name']); ?>
-            </div>
-            
-            <div style="font-size: 0.8rem; color: #a1a1aa; background: #202026; padding: 6px; border-radius: 4px; text-align: center;">
-                Сделано: <strong style="color:#fff;"><?php echo $produced; ?></strong> из <strong><?php echo $total; ?></strong> | Осталось: <strong style="color:#4ade80;"><?php echo $remains; ?></strong>
-            </div>
-        </div>
+                <?php foreach ($my_active_tasks as $task): 
+                    $produced = (float)($task['qty_produced'] ?? 0);
+                    $total = (float)($task['qty_to_produce'] ?? 1);
+                    $remains = $total - $produced;
+                    $status_class = strtolower($task['status']);
+                    
+                    if ($task['status'] === 'READY') {
+                        $status_ru = 'Можно делать';
+                    } elseif ($task['status'] === 'WAITING') {
+                        $status_ru = 'Ожидает задел';
+                    } else {
+                        $status_ru = 'В процессе';
+                    }
+                ?>
+                    <div class="task-order-card" id="task-card-<?php echo htmlspecialchars($task['task_id']); ?>" data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>">
+                        <div class="task-meta">
+                            <div class="task-header-row">
+                                <span class="task-status-pill <?php echo $status_class; ?>" id="status-pill-<?php echo htmlspecialchars($task['task_id']); ?>">
+                                    <?php echo $status_ru; ?>
+                                </span>
+                                <strong style="color: #ff9800; font-family: monospace; font-size: 1rem;"><?php echo htmlspecialchars($task['order_id']); ?></strong>
+                            </div>
+                            
+                            <div style="font-size: 0.95rem; font-weight: bold; margin-bottom: 6px;">
+                                <span style="color: #8a8a9a; font-weight: normal;">Оп:</span> <span style="color: #4caf50;"><?php echo htmlspecialchars($task['operation']); ?></span>
+                            </div>
+                            
+                            <div style="font-size: 0.85rem; color: #e4e4e7; margin-bottom: 6px; line-height: 1.3;">
+                                Выпуск: <strong>[<?php echo htmlspecialchars($task['output_item_id']); ?>]</strong> <?php echo htmlspecialchars($task['output_item_name']); ?>
+                            </div>
+                            
+                            <div style="font-size: 0.8rem; color: #a1a1aa; background: #202026; padding: 6px; border-radius: 4px; text-align: center;">
+                                Сделано: <strong style="color:#fff;" id="produced-text-<?php echo htmlspecialchars($task['task_id']); ?>"><?php echo $produced; ?></strong> из <strong><?php echo $total; ?></strong> | Осталось: <strong style="color:#4ade80;" id="remains-text-<?php echo htmlspecialchars($task['task_id']); ?>"><?php echo $remains; ?></strong>
+                            </div>
+                        </div>
 
-        <!-- Форма быстрой сдачи количества -->
-        <form method="POST" action="index.php" class="quick-submit-form">
-            <input type="hidden" name="action_complete_task" value="1">
-            <input type="hidden" name="folder" value="<?php echo htmlspecialchars($task['folder']); ?>">
-            <input type="hidden" name="order_id" value="<?php echo htmlspecialchars($task['order_id']); ?>">
-            <input type="hidden" name="task_id" value="<?php echo htmlspecialchars($task['task_id']); ?>">
-            
-            <div class="input-qty-wrapper">
-                <span>Кол-во</span>
-                <input type="number" name="qty" min="0.01" step="any" value="<?php echo $remains; ?>" required>
-            </div>
-            <button type="submit" class="btn btn-success btn-mobile-submit">🔨 Сдать</button>
-        </form>
-    </div>
-<?php endforeach; ?>
+                        <!-- Асинхронная форма -->
+                        <form class="quick-submit-form quick-ajax-form" 
+                        	  data-folder="<?php echo htmlspecialchars($task['folder']); ?>" 
+                              data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>" 
+                              data-task-id="<?php echo htmlspecialchars($task['task_id']); ?>"
+                              data-total-qty="<?php echo $total; ?>">
+                            
+                            <div class="input-qty-wrapper">
+                                <span>Кол-во</span>
+                                <input type="number" class="qty-input" min="0.01" step="any" value="<?php echo $remains; ?>" required>
+                            </div>
+                            <button type="submit" class="btn btn-success btn-mobile-submit submit-btn">🔨 Сдать</button>
+                        </form>
+                    </div>
+                <?php endforeach; ?>
 
             <?php else: ?>
                 <div id="no-tasks-alert" style="padding: 20px; text-align: center; color: #6e6e80; background: #101014; border-radius: 6px; border: 1px dashed #2a2a35; font-size: 0.9rem;">
@@ -323,7 +333,6 @@ $my_active_tasks = array_reverse($my_active_tasks);
                 </div>
             <?php endif; ?>
             
-            <!-- Заглушка на случай, если фильтр скрыл всё -->
             <div id="filter-empty-alert" style="display: none; padding: 20px; text-align: center; color: #6e6e80; background: #101014; border-radius: 6px; border: 1px dashed #2a2a35; font-size: 0.9rem;">
                 🔍 В выбранном заказе нет доступных задач для вашего цеха.
             </div>
@@ -417,13 +426,117 @@ $my_active_tasks = array_reverse($my_active_tasks);
 </div>
 
 <script>
-// Быстрая фильтрация на клиенте (без перезагрузки страницы)
+document.addEventListener('DOMContentLoaded', () => {
+    const ajaxForms = document.querySelectorAll('.quick-ajax-form');
+
+    ajaxForms.forEach(form => {
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault(); 
+
+            const submitBtn = form.querySelector('.submit-btn');
+            const qtyInput = form.querySelector('.qty-input');
+            
+            const orderId = form.dataset.orderId;
+            const taskId = form.dataset.taskId;
+            const totalQty = parseFloat(form.dataset.totalQty || 0);
+            const folder = form.dataset.folder;
+            const qty = parseFloat(qtyInput.value);
+
+			if (!folder) {
+			    console.error("Атрибут data-folder отсутствует на форме!");
+			    alert("Ошибка: Не удалось определить папку проекта.");
+			    return;
+			}
+			
+            if (isNaN(qty) || qty <= 0) {
+                alert('Укажите корректное количество для сдачи.');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            const nativeText = submitBtn.innerText;
+            submitBtn.innerText = '⏳ Сохранение...';
+
+            try {
+                // Запрос идет СТРОГО на /api.php в корне сайта
+                console.log('Данные формы:', form.dataset);
+                const response = await fetch( 'api.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'complete_task', // Роутер действия внутри API
+                        folder: folder,
+                        order_id: orderId,
+                        task_id: taskId,
+                        qty: qty
+                    })
+                });
+
+                // Если сервер ответил ошибкой (например, 400), вытаскиваем текст для алерта
+                if (!response.ok) {
+                    const errData = await response.json().catch(() => ({ error: 'Критическая ошибка сервера.' }));
+                    throw new Error(errData.error || `Ошибка сервера (Код: ${response.status})`);
+                }
+
+                const result = await response.json();
+
+                if (!result.success) {
+                    throw new Error(result.error || 'Ошибка записи данных.');
+                }
+
+                // Визуальная анимация успеха
+                submitBtn.style.backgroundColor = '#2e7d32'; 
+                submitBtn.innerText = '✓ Сдано!';
+
+                const producedVal = parseFloat(result.updated_produced || 0);
+                const remainsVal = totalQty - producedVal;
+
+                const producedTextEl = document.getElementById(`produced-text-${taskId}`);
+                const remainsTextEl = document.getElementById(`remains-text-${taskId}`);
+                
+                if (producedTextEl) producedTextEl.innerText = producedVal;
+                if (remainsTextEl) remainsTextEl.innerText = remainsVal > 0 ? remainsVal : 0;
+
+                // Если задача закрыта на 100%
+                if (result.status === 'COMPLETED') {
+                    setTimeout(() => {
+                        const card = document.getElementById(`task-card-${taskId}`);
+                        if (card) card.remove(); 
+                        
+                        const activeCards = document.querySelectorAll('.task-order-card');
+                        if (activeCards.length === 0) {
+                            const container = document.getElementById('tasks-container');
+                            if (container) {
+                                container.innerHTML = `<div id="no-tasks-alert" style="padding: 20px; text-align: center; color: #6e6e80; background: #101014; border-radius: 6px; border: 1px dashed #2a2a35; font-size: 0.9rem;">📭 Нет активных задач для вашего цеха.</div>`;
+                            }
+                        }
+                    }, 1000);
+                } else {
+                    // Возвращаем кнопку в исходное положение для до-сдачи
+                    setTimeout(() => {
+                        qtyInput.value = remainsVal;
+                        submitBtn.disabled = false;
+                        submitBtn.style.backgroundColor = '';
+                        submitBtn.innerText = nativeText;
+                    }, 1500);
+                }
+
+            } catch (err) {
+                alert(err.message);
+                submitBtn.disabled = false;
+                submitBtn.style.backgroundColor = '';
+                submitBtn.innerText = nativeText;
+            }
+        });
+    });
+});
+
+// Фильтрация
 function filterTasksByOrder(selectedOrderId) {
     const cards = document.querySelectorAll('.task-order-card');
     const emptyAlert = document.getElementById('filter-empty-alert');
     const globalNoTasks = document.getElementById('no-tasks-alert');
     
-    // Если изначально задач вообще не было — ничего не делаем
     if (globalNoTasks) return;
 
     let visibleCount = 0;
@@ -438,7 +551,6 @@ function filterTasksByOrder(selectedOrderId) {
         }
     });
 
-    // Показываем заглушку, если по выбранному заказу ничего нет
     if (visibleCount === 0) {
         emptyAlert.style.display = 'block';
     } else {
@@ -446,7 +558,7 @@ function filterTasksByOrder(selectedOrderId) {
     }
 }
 
-// Переключение глобального режима
+// Тумблер режимов
 function toggleShiftMode(isManualMode) {
     const titleEl = document.getElementById('shift-mode-title');
     const ordersBlock = document.getElementById('mode-orders-block');

@@ -1,10 +1,10 @@
 {
-    "ORD-6A58F35CCE2E7": {
-        "order_id": "ORD-6A58F35CCE2E7",
+    "ORD-6A5E84D0181B7": {
+        "order_id": "ORD-6A5E84D0181B7",
         "product_id": "transport_package",
         "product_name": "Транспортная упаковка",
-        "target_qty": 99,
-        "created_at": "2026-07-16 15:06:04",
+        "target_qty": 22,
+        "created_at": "2026-07-20 20:28:00",
         "tasks": {
             "TASK_TRANSPORT_PACKAGE_1": {
                 "task_id": "TASK_TRANSPORT_PACKAGE_1",
@@ -12,7 +12,8 @@
                 "operation": "Финальная сборка ГП",
                 "output_item_id": "transport_package",
                 "output_item_name": "Транспортная упаковка",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [
                     "TASK_ASSEMBLY_PENOPL1_1",
                     "TASK_ASSEMBLY_PENOPL2_1",
@@ -23,22 +24,22 @@
                     {
                         "item_id": "assembly_penopl1",
                         "name": "PSPENOPL1 (Сборка)",
-                        "total_qty": 99
+                        "total_qty": 22
                     },
                     {
                         "item_id": "assembly_penopl2",
                         "name": "PSPENOPL2 (Сборка)",
-                        "total_qty": 99
+                        "total_qty": 22
                     },
                     {
                         "item_id": "assembly_penopl3",
                         "name": "PSPENOPL3 (Сборка)",
-                        "total_qty": 99
+                        "total_qty": 22
                     },
                     {
                         "item_id": "assembly_piratbox",
                         "name": "Коробка пиратский корабль (Сборка)",
-                        "total_qty": 99
+                        "total_qty": 22
                     }
                 ],
                 "status": "WAITING"
@@ -49,7 +50,8 @@
                 "operation": "Сборка и выемка",
                 "output_item_id": "assembly_penopl1",
                 "output_item_name": "PSPENOPL1 (Сборка)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [
                     "TASK_LASER_PENOPL1_4"
                 ],
@@ -57,11 +59,10 @@
                     {
                         "item_id": "laser_penopl1",
                         "name": "PSPENOPL1 (Резка)",
-                        "total_qty": 99
+                        "total_qty": 22
                     }
                 ],
-                "status": "WAITING",
-                "qty_produced": 20
+                "status": "WAITING"
             },
             "TASK_LASER_PENOPL1_4": {
                 "task_id": "TASK_LASER_PENOPL1_4",
@@ -69,7 +70,8 @@
                 "operation": "Резка лазером",
                 "output_item_id": "laser_penopl1",
                 "output_item_name": "PSPENOPL1 (Резка)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [
                     "TASK_RAW_PENOPLAST_1_1"
                 ],
@@ -77,23 +79,22 @@
                     {
                         "item_id": "raw_penoplast_1",
                         "name": "Пенопласт 20мм (сырой)",
-                        "total_qty": 99
+                        "total_qty": 22
                     }
                 ],
-                "status": "READY",
-                "qty_produced": 20
+                "status": "READY"
             },
             "TASK_RAW_PENOPLAST_1_1": {
                 "task_id": "TASK_RAW_PENOPLAST_1_1",
                 "workshop": "1",
-                "operation": "",
+                "operation": "Выдача со склада",
                 "output_item_id": "raw_penoplast_1",
                 "output_item_name": "Пенопласт 20мм (сырой)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 22,
                 "depends_on": [],
                 "inputs": [],
-                "status": "COMPLETED",
-                "qty_produced": 99
+                "status": "COMPLETED"
             },
             "TASK_ASSEMBLY_PENOPL2_1": {
                 "task_id": "TASK_ASSEMBLY_PENOPL2_1",
@@ -101,7 +102,8 @@
                 "operation": "Сборка и выемка",
                 "output_item_id": "assembly_penopl2",
                 "output_item_name": "PSPENOPL2 (Сборка)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [
                     "TASK_LASER_PENOPL2_4"
                 ],
@@ -109,7 +111,7 @@
                     {
                         "item_id": "laser_penopl2",
                         "name": "PSPENOPL2 (Резка)",
-                        "total_qty": 99
+                        "total_qty": 22
                     }
                 ],
                 "status": "WAITING"
@@ -120,7 +122,8 @@
                 "operation": "Резка лазером",
                 "output_item_id": "laser_penopl2",
                 "output_item_name": "PSPENOPL2 (Резка)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [
                     "TASK_RAW_PENOPLAST_2_1"
                 ],
@@ -128,7 +131,7 @@
                     {
                         "item_id": "raw_penoplast_2",
                         "name": "Пенопласт 20мм (сырой)",
-                        "total_qty": 99
+                        "total_qty": 22
                     }
                 ],
                 "status": "WAITING"
@@ -139,7 +142,8 @@
                 "operation": "",
                 "output_item_id": "raw_penoplast_2",
                 "output_item_name": "Пенопласт 20мм (сырой)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [],
                 "inputs": [],
                 "status": "READY"
@@ -150,7 +154,8 @@
                 "operation": "Сборка и вынимание",
                 "output_item_id": "assembly_penopl3",
                 "output_item_name": "PSPENOPL3 (Сборка)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [
                     "TASK_LASER_PENOPLAST_3_4"
                 ],
@@ -158,7 +163,7 @@
                     {
                         "item_id": "laser_penoplast_3",
                         "name": "PSPENOPL3 (Резка)",
-                        "total_qty": 99
+                        "total_qty": 22
                     }
                 ],
                 "status": "WAITING"
@@ -169,7 +174,8 @@
                 "operation": "Резка лазером",
                 "output_item_id": "laser_penoplast_3",
                 "output_item_name": "PSPENOPL3 (Резка)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [
                     "TASK_RAW_PENOPLAST_3_4"
                 ],
@@ -177,7 +183,7 @@
                     {
                         "item_id": "raw_penoplast_3",
                         "name": "Пенопласт 20мм (сырой)",
-                        "total_qty": 99
+                        "total_qty": 22
                     }
                 ],
                 "status": "WAITING"
@@ -188,11 +194,11 @@
                 "operation": "Выдача со склада",
                 "output_item_id": "raw_penoplast_3",
                 "output_item_name": "Пенопласт 20мм (сырой)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [],
                 "inputs": [],
-                "status": "READY",
-                "qty_produced": 10
+                "status": "READY"
             },
             "TASK_ASSEMBLY_PIRATBOX_1": {
                 "task_id": "TASK_ASSEMBLY_PIRATBOX_1",
@@ -200,7 +206,8 @@
                 "operation": "Сборка",
                 "output_item_id": "assembly_piratbox",
                 "output_item_name": "Коробка пиратский корабль (Сборка)",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [
                     "TASK_RAW_PIRATBOX_1"
                 ],
@@ -208,7 +215,7 @@
                     {
                         "item_id": "raw_piratbox",
                         "name": "Коробка пиратский корабль",
-                        "total_qty": 99
+                        "total_qty": 22
                     }
                 ],
                 "status": "WAITING"
@@ -219,19 +226,21 @@
                 "operation": "Выдача со склада",
                 "output_item_id": "raw_piratbox",
                 "output_item_name": "Коробка пиратский корабль",
-                "qty_to_produce": 99,
+                "qty_to_produce": 22,
+                "qty_produced": 0,
                 "depends_on": [],
                 "inputs": [],
                 "status": "READY"
             }
-        }
+        },
+        "deadline": "2026-07-20"
     },
-    "ORD-6A58FBA2B2653": {
-        "order_id": "ORD-6A58FBA2B2653",
+    "ORD-6A5E89741D484": {
+        "order_id": "ORD-6A5E89741D484",
         "product_id": "transport_package",
         "product_name": "Транспортная упаковка",
         "target_qty": 10,
-        "created_at": "2026-07-16 15:41:22",
+        "created_at": "2026-07-20 20:47:48",
         "tasks": {
             "TASK_TRANSPORT_PACKAGE_1": {
                 "task_id": "TASK_TRANSPORT_PACKAGE_1",
@@ -278,7 +287,7 @@
                 "output_item_id": "assembly_penopl1",
                 "output_item_name": "PSPENOPL1 (Сборка)",
                 "qty_to_produce": 10,
-                "qty_produced": 10,
+                "qty_produced": 0,
                 "depends_on": [
                     "TASK_LASER_PENOPL1_4"
                 ],
@@ -289,7 +298,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "COMPLETED"
+                "status": "READY"
             },
             "TASK_LASER_PENOPL1_4": {
                 "task_id": "TASK_LASER_PENOPL1_4",
@@ -298,7 +307,7 @@
                 "output_item_id": "laser_penopl1",
                 "output_item_name": "PSPENOPL1 (Резка)",
                 "qty_to_produce": 10,
-                "qty_produced": 10,
+                "qty_produced": 6,
                 "depends_on": [
                     "TASK_RAW_PENOPLAST_1_1"
                 ],
@@ -309,12 +318,12 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "COMPLETED"
+                "status": "READY"
             },
             "TASK_RAW_PENOPLAST_1_1": {
                 "task_id": "TASK_RAW_PENOPLAST_1_1",
                 "workshop": "1",
-                "operation": "",
+                "operation": "Выдача со склада",
                 "output_item_id": "raw_penoplast_1",
                 "output_item_name": "Пенопласт 20мм (сырой)",
                 "qty_to_produce": 10,
@@ -459,241 +468,7 @@
                 "inputs": [],
                 "status": "READY"
             }
-        }
-    },
-    "ORD-6A59CE22CE911": {
-        "order_id": "ORD-6A59CE22CE911",
-        "product_id": "transport_package",
-        "product_name": "Транспортная упаковка",
-        "target_qty": 120,
-        "created_at": "2026-07-17 06:39:30",
-        "tasks": {
-            "TASK_TRANSPORT_PACKAGE_1": {
-                "task_id": "TASK_TRANSPORT_PACKAGE_1",
-                "workshop": "1",
-                "operation": "Финальная сборка ГП",
-                "output_item_id": "transport_package",
-                "output_item_name": "Транспортная упаковка",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [
-                    "TASK_ASSEMBLY_PENOPL1_1",
-                    "TASK_ASSEMBLY_PENOPL2_1",
-                    "TASK_ASSEMBLY_PENOPL3_1",
-                    "TASK_ASSEMBLY_PIRATBOX_1"
-                ],
-                "inputs": [
-                    {
-                        "item_id": "assembly_penopl1",
-                        "name": "PSPENOPL1 (Сборка)",
-                        "total_qty": 120
-                    },
-                    {
-                        "item_id": "assembly_penopl2",
-                        "name": "PSPENOPL2 (Сборка)",
-                        "total_qty": 120
-                    },
-                    {
-                        "item_id": "assembly_penopl3",
-                        "name": "PSPENOPL3 (Сборка)",
-                        "total_qty": 120
-                    },
-                    {
-                        "item_id": "assembly_piratbox",
-                        "name": "Коробка пиратский корабль (Сборка)",
-                        "total_qty": 120
-                    }
-                ],
-                "status": "WAITING"
-            },
-            "TASK_ASSEMBLY_PENOPL1_1": {
-                "task_id": "TASK_ASSEMBLY_PENOPL1_1",
-                "workshop": "1",
-                "operation": "Сборка и выемка",
-                "output_item_id": "assembly_penopl1",
-                "output_item_name": "PSPENOPL1 (Сборка)",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [
-                    "TASK_LASER_PENOPL1_4"
-                ],
-                "inputs": [
-                    {
-                        "item_id": "laser_penopl1",
-                        "name": "PSPENOPL1 (Резка)",
-                        "total_qty": 120
-                    }
-                ],
-                "status": "WAITING"
-            },
-            "TASK_LASER_PENOPL1_4": {
-                "task_id": "TASK_LASER_PENOPL1_4",
-                "workshop": "4",
-                "operation": "Резка лазером",
-                "output_item_id": "laser_penopl1",
-                "output_item_name": "PSPENOPL1 (Резка)",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [
-                    "TASK_RAW_PENOPLAST_1_1"
-                ],
-                "inputs": [
-                    {
-                        "item_id": "raw_penoplast_1",
-                        "name": "Пенопласт 20мм (сырой)",
-                        "total_qty": 120
-                    }
-                ],
-                "status": "WAITING"
-            },
-            "TASK_RAW_PENOPLAST_1_1": {
-                "task_id": "TASK_RAW_PENOPLAST_1_1",
-                "workshop": "1",
-                "operation": "Выдача со склада",
-                "output_item_id": "raw_penoplast_1",
-                "output_item_name": "Пенопласт 20мм (сырой)",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [],
-                "inputs": [],
-                "status": "READY"
-            },
-            "TASK_ASSEMBLY_PENOPL2_1": {
-                "task_id": "TASK_ASSEMBLY_PENOPL2_1",
-                "workshop": "1",
-                "operation": "Сборка и выемка",
-                "output_item_id": "assembly_penopl2",
-                "output_item_name": "PSPENOPL2 (Сборка)",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [
-                    "TASK_LASER_PENOPL2_4"
-                ],
-                "inputs": [
-                    {
-                        "item_id": "laser_penopl2",
-                        "name": "PSPENOPL2 (Резка)",
-                        "total_qty": 120
-                    }
-                ],
-                "status": "WAITING"
-            },
-            "TASK_LASER_PENOPL2_4": {
-                "task_id": "TASK_LASER_PENOPL2_4",
-                "workshop": "4",
-                "operation": "Резка лазером",
-                "output_item_id": "laser_penopl2",
-                "output_item_name": "PSPENOPL2 (Резка)",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [
-                    "TASK_RAW_PENOPLAST_2_1"
-                ],
-                "inputs": [
-                    {
-                        "item_id": "raw_penoplast_2",
-                        "name": "Пенопласт 20мм (сырой)",
-                        "total_qty": 120
-                    }
-                ],
-                "status": "READY"
-            },
-            "TASK_RAW_PENOPLAST_2_1": {
-                "task_id": "TASK_RAW_PENOPLAST_2_1",
-                "workshop": "1",
-                "operation": "",
-                "output_item_id": "raw_penoplast_2",
-                "output_item_name": "Пенопласт 20мм (сырой)",
-                "qty_to_produce": 120,
-                "qty_produced": 120,
-                "depends_on": [],
-                "inputs": [],
-                "status": "COMPLETED"
-            },
-            "TASK_ASSEMBLY_PENOPL3_1": {
-                "task_id": "TASK_ASSEMBLY_PENOPL3_1",
-                "workshop": "1",
-                "operation": "Сборка и вынимание",
-                "output_item_id": "assembly_penopl3",
-                "output_item_name": "PSPENOPL3 (Сборка)",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [
-                    "TASK_LASER_PENOPLAST_3_4"
-                ],
-                "inputs": [
-                    {
-                        "item_id": "laser_penoplast_3",
-                        "name": "PSPENOPL3 (Резка)",
-                        "total_qty": 120
-                    }
-                ],
-                "status": "WAITING"
-            },
-            "TASK_LASER_PENOPLAST_3_4": {
-                "task_id": "TASK_LASER_PENOPLAST_3_4",
-                "workshop": "4",
-                "operation": "Резка лазером",
-                "output_item_id": "laser_penoplast_3",
-                "output_item_name": "PSPENOPL3 (Резка)",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [
-                    "TASK_RAW_PENOPLAST_3_4"
-                ],
-                "inputs": [
-                    {
-                        "item_id": "raw_penoplast_3",
-                        "name": "Пенопласт 20мм (сырой)",
-                        "total_qty": 120
-                    }
-                ],
-                "status": "WAITING"
-            },
-            "TASK_RAW_PENOPLAST_3_4": {
-                "task_id": "TASK_RAW_PENOPLAST_3_4",
-                "workshop": "4",
-                "operation": "Выдача со склада",
-                "output_item_id": "raw_penoplast_3",
-                "output_item_name": "Пенопласт 20мм (сырой)",
-                "qty_to_produce": 120,
-                "qty_produced": 110,
-                "depends_on": [],
-                "inputs": [],
-                "status": "READY"
-            },
-            "TASK_ASSEMBLY_PIRATBOX_1": {
-                "task_id": "TASK_ASSEMBLY_PIRATBOX_1",
-                "workshop": "1",
-                "operation": "Сборка",
-                "output_item_id": "assembly_piratbox",
-                "output_item_name": "Коробка пиратский корабль (Сборка)",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [
-                    "TASK_RAW_PIRATBOX_1"
-                ],
-                "inputs": [
-                    {
-                        "item_id": "raw_piratbox",
-                        "name": "Коробка пиратский корабль",
-                        "total_qty": 120
-                    }
-                ],
-                "status": "WAITING"
-            },
-            "TASK_RAW_PIRATBOX_1": {
-                "task_id": "TASK_RAW_PIRATBOX_1",
-                "workshop": "1",
-                "operation": "Выдача со склада",
-                "output_item_id": "raw_piratbox",
-                "output_item_name": "Коробка пиратский корабль",
-                "qty_to_produce": 120,
-                "qty_produced": 0,
-                "depends_on": [],
-                "inputs": [],
-                "status": "READY"
-            }
-        }
+        },
+        "deadline": "2026-07-24"
     }
 }

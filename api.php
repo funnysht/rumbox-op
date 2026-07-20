@@ -1,0 +1,346 @@
+<?php
+// api.php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+header('Content-Type: application/json');
+
+if (!isset($_SESSION['user'])) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => 'Доступ ограничен. Авторизуйтесь.']);
+    exit;
+}
+
+require_once __DIR__ . '/erp_core.php';
+
+// Функция-хелпер для получения карты цехов
+function getWorkshopsMap() {
+    $workshopsMap = [];
+    $workshopsFile = __DIR__ . '/data/workshops.json';
+    if (file_exists($workshopsFile)) {
+        $workshopsData = json_decode(file_get_contents($workshopsFile), true) ?: [];
+        foreach ($workshopsData as $ws) {
+            if (isset($ws['id']) && isset($ws['name'])) {
+                $workshopsMap[$ws['id']] = $ws['name'];
+            }
+        }
+    }
+    return $workshopsMap;
+}
+
+// --- ОБРАБОТКА GET-ЗАПРОСОВ ---
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['get_order_status'])) {
+    try {
+        if (empty($_GET['order_id']) || empty($_GET['folder'])) {
+            throw new Exception("Недостаточно параметров для получения статуса.");
+        }
+        $projectDir = __DIR__ . '/db_json/' . preg_replace('/[\/\\?%*:|"<>\s]/', '_', $_GET['folder']);
+        $ordersFile = $projectDir . '/orders.json';
+        if (!file_exists($ordersFile)) {
+            throw new Exception("Файл заказов проекта не найден.");
+        }
+        $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
+        if (!isset($orders[$_GET['order_id']])) {
+            throw new Exception("Заказ не найден.");
+        }
+        echo json_encode(['success' => true, 'order' => $orders[$_GET['order_id']]]);
+        exit;
+    } catch (Exception $e) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+        exit;
+    }
+}
+
+// --- ОБРАБОТКА POST-ЗАПРОСОВ ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && strpos($_SERVER['CONTENT_TYPE'], 'application/json') !== false) {
+    try {
+        $json = file_get_contents('php://input');
+        $data = json_decode($json, true);
+
+        $action = $data['action'] ?? '';
+
+        // НОВОЕ: Запрос всех заказов системы (SPA-сборка)
+        if ($action === 'get_all_orders') {
+            $dbJsonDir = __DIR__ . '/db_json';
+            $savedProjects = [];
+            if (is_dir($dbJsonDir)) {
+                $dirs = scandir($dbJsonDir);
+                foreach ($dirs as $dir) {
+                    if ($dir !== '.' && $dir !== '..' && is_dir($dbJsonDir . '/' . $dir)) {
+                        $savedProjects[] = $dir;
+                    }
+                }
+            }
+
+            $allOrders = [];
+            foreach ($savedProjects as $projectFolder) {
+                $ordersFile = $dbJsonDir . '/' . $projectFolder . '/orders.json';
+                if (file_exists($ordersFile)) {
+                    $projectOrders = json_decode(file_get_contents($ordersFile), true) ?: [];
+                    foreach ($projectOrders as $o) {
+                        $o['project_folder'] = $projectFolder;
+                        $allOrders[] = $o;
+                    }
+                }
+            }
+
+            usort($allOrders, function($a, $b) {
+                return strcmp($b['created_at'] ?? '', $a['created_at'] ?? '');
+            });
+
+            echo json_encode([
+                'success' => true,
+                'orders' => $allOrders,
+                'workshops' => getWorkshopsMap()
+            ]);
+            exit;
+        }
+
+        // Асинхронная смена активной папки проекта в сессии и отдача её изделий
+        if ($action === 'change_active_folder') {
+            if (empty($data['folder'])) {
+                throw new Exception("Не указана папка проекта.");
+            }
+            $folderName = preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $_SESSION['active_project_folder'] = $folderName;
+
+            $itemsFile = __DIR__ . '/db_json/' . $folderName . '/items.json';
+            $finished = [];
+            if (file_exists($itemsFile)) {
+                $items = json_decode(file_get_contents($itemsFile), true) ?: [];
+                foreach ($items as $item) {
+                    if (($item['type'] ?? '') === 'finished') {
+                        $finished[] = [
+                            'id' => $item['id'],
+                            'name' => $item['name']
+                        ];
+                    }
+                }
+            }
+            echo json_encode(['success' => true, 'items' => $finished]);
+            exit;
+        }
+
+        // 1. Сдача задачи
+        if ($action === 'complete_task') {
+            if (empty($data['order_id']) || empty($data['task_id']) || !isset($data['qty']) || empty($data['folder'])) {
+                throw new Exception("Не переданы обязательные параметры.");
+            }
+            $projectDir = __DIR__ . '/db_json/' . preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $core = new ProductionCore($projectDir); 
+
+            $updatedOrder = $core->completeTask($data['order_id'], $data['task_id'], (float)$data['qty']);
+            $currentTask = $updatedOrder['tasks'][$data['task_id']];
+
+            echo json_encode([
+                'success' => true,
+                'updated_produced' => $currentTask['qty_produced'],
+                'status' => $currentTask['status']
+            ]);
+            exit;
+        }
+
+        // 2. Создание нового заказа
+        if ($action === 'create_order') {
+            if (empty($data['folder']) || empty($data['product_id']) || empty($data['quantity'])) {
+                throw new Exception("Заполните обязательные поля.");
+            }
+            $projectFolder = preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $projectDir = __DIR__ . '/db_json/' . $projectFolder;
+            $core = new ProductionCore($projectDir);
+
+            $order_id = 'ORD-' . strtoupper(uniqid());
+            $order = $core->createProductionOrder($order_id, $data['product_id'], (float)$data['quantity']);
+            
+            $deadline = !empty($data['deadline']) ? trim($data['deadline']) : '';
+            if (!empty($deadline)) {
+                $ordersFile = $projectDir . '/orders.json';
+                $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
+                if (isset($orders[$order_id])) {
+                    $orders[$order_id]['deadline'] = $deadline;
+                    file_put_contents($ordersFile, json_encode($orders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+                    $order['deadline'] = $deadline;
+                }
+            }
+            $order['project_folder'] = $projectFolder;
+
+            $workshopsMap = getWorkshopsMap();
+
+            // Рендерим HTML карточки заказа в буфер, чтобы отдать фронтенду
+            ob_start();
+            ?>
+            <div class="order-card" data-order-id="<?php echo htmlspecialchars($order['order_id']); ?>" data-project-folder="<?php echo htmlspecialchars($order['project_folder']); ?>" style="border: 1px solid #27272a; background: #141417; padding: 20px; border-radius: 10px; margin-bottom: 25px; position: relative; opacity: 0; transform: scale(0.95); transition: all 0.3s ease;">
+                
+                <div class="order-header-flex" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; border-bottom: 1px solid #27272a; padding-bottom: 10px; flex-wrap: wrap; gap: 10px;">
+                    <div>
+                        <span style="font-size: 11px; background: #eab308; color: #000; padding: 2px 8px; border-radius: 4px; font-weight: bold; text-transform: uppercase; margin-right: 10px; vertical-align: middle;">
+                            📁 Проект: <?php echo htmlspecialchars($order['project_folder']); ?>
+                        </span>
+                        <h4 style="display: inline-block; margin: 0; font-size: 1.1rem; vertical-align: middle;">
+                            Заказ: <span style="color: #4ade80;"><?php echo htmlspecialchars($order['order_id']); ?></span>
+                        </h4>
+                        <?php if(!empty($order['deadline'])): ?>
+                            <br class="mobile-break" style="display:none;">
+                            <span class="order-deadline-badge">
+                                ⏳ Дедлайн: <?php echo htmlspecialchars($order['deadline']); ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    
+                    <div class="order-dropdown-wrapper">
+                        <button type="button" class="btn-order-kebab" onclick="toggleOrderDropdown(event, '<?php echo htmlspecialchars($order['order_id']); ?>')">⋮</button>
+                        <div class="order-context-menu" id="dropdown-<?php echo htmlspecialchars($order['order_id']); ?>">
+                            <button type="button" onclick="editOrderTrigger('<?php echo htmlspecialchars($order['project_folder']); ?>', '<?php echo htmlspecialchars($order['order_id']); ?>')">✏️ Изменить</button>
+                            <button type="button" onclick="completeOrderPlaceholder('<?php echo htmlspecialchars($order['project_folder']); ?>', '<?php echo htmlspecialchars($order['order_id']); ?>')">✅ Завершить</button>
+                            <button type="button" class="menu-delete-btn" onclick="deleteOrderTopAjax('<?php echo htmlspecialchars($order['project_folder']); ?>', '<?php echo htmlspecialchars($order['order_id']); ?>')">🗑️ Удалить заказ</button>
+                        </div>
+                    </div>
+                </div>
+
+                <p style="margin: 0 0 15px 0; font-size: 14px;">
+                    <strong>Целевой продукт:</strong> <?php echo htmlspecialchars($order['product_name']); ?> 
+                    <span style="color: #ff9800; font-weight: bold; margin-left: 5px;"><?php echo $order['target_qty']; ?> шт.</span>
+                </p>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px;">
+                    <?php foreach ($order['tasks'] as $task): ?>
+                        <?php 
+                            $status_color = '#18181b'; 
+                            $status_text = 'В очереди';
+                            $border_color = '#27272a';
+                            if ($task['status'] === 'READY') {
+                                $status_color = '#064e3b';
+                                $status_text = 'В работе';
+                                $border_color = '#059669';
+                            } elseif ($task['status'] === 'COMPLETED') {
+                                $status_color = '#1e1b4b';
+                                $status_text = 'Выполнено';
+                                $border_color = '#4338ca';
+                            }
+                        ?>
+                        <div class="task-card" data-card-task-id="<?php echo htmlspecialchars($task['task_id']); ?>" style="background: <?php echo $status_color; ?>; padding: 15px; border-radius: 8px; border: 1px solid <?php echo $border_color; ?>; position: relative; display: flex; flex-direction: column; justify-content: space-between; min-height: 180px;">
+                            
+                            <div style="position: absolute; top: 10px; right: 10px;">
+                                <button onclick="openTaskModal(event, '<?php echo htmlspecialchars($order['project_folder'], ENT_QUOTES, 'UTF-8'); ?>', '<?php echo htmlspecialchars($order['order_id'], ENT_QUOTES, 'UTF-8'); ?>', '<?php echo htmlspecialchars($task['task_id'], ENT_QUOTES, 'UTF-8'); ?>', <?php echo (float)$task['qty_to_produce']; ?>, <?php echo (float)($task['qty_produced'] ?? 0); ?>)" 
+                                        style="background: none; border: none; color: #a1a1aa; cursor: pointer; font-size: 1.3rem; padding: 0 5px; line-height: 1;">
+                                    ⚙️
+                                </button>
+                            </div>
+
+                            <div>
+                                <div style="display: flex; justify-content: space-between; gap: 20px; padding-right: 15px; margin-bottom: 8px;">
+                                    <?php 
+                                        $workshopId = $task['workshop'];
+                                        $workshopDisplayName = isset($workshopsMap[$workshopId]) ? $workshopsMap[$workshopId] : 'Цех ' . $workshopId;
+                                    ?>
+                                    <strong style="color: #38bdf8; font-size: 13px;">[<?php echo htmlspecialchars($workshopDisplayName); ?>]</strong>
+                                    <span class="task-status-badge" style="font-size: 10px; text-transform: uppercase; font-weight: bold; color: #cbd5e1;"><?php echo $status_text; ?></span>
+                                </div>
+                                
+                                <div style="font-weight: bold; font-size: 15px; color: #f3f4f6; border-bottom: 1px dashed #3f3f46; padding-bottom: 6px; margin-bottom: 8px;">
+                                    🛠️ <?php echo htmlspecialchars($task['output_item_name'] ?? $task['output_item_id'] ?? 'Неизвестная деталь'); ?>
+                                </div>
+
+                                <div style="font-size: 13px; color: #cbd5e1;">
+                                    <strong>Операция:</strong> <?php echo htmlspecialchars($task['operation']); ?>
+                                </div>
+                            </div>
+
+                            <div class="task-progress-block" style="margin-top: 15px; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
+                                <div style="font-size: 12px; color: #cbd5e1; display: flex; justify-content: space-between; margin-bottom: 5px;">
+                                    <span>Plan: <strong><?php echo $task['qty_to_produce']; ?> шт.</strong></span>
+                                    <span>Сдано: <strong class="produced-qty-text" style="color: #4ade80;"><?php echo $task['qty_produced'] ?? 0; ?> шт.</strong></span>
+                                </div>
+
+                                <div class="quick-action-container">
+                                    <?php if ($task['status'] === 'READY'): ?>
+                                        <div style="display: flex; gap: 8px; margin: 5px 0 0 0;">
+                                            <input type="number" id="quick-qty-<?php echo $task['task_id']; ?>" 
+                                                   value="<?php echo $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); ?>" 
+                                                   min="0.1" step="any" required 
+                                                   style="flex: 1; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center;">
+                                            
+                                            <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;"
+                                                    onclick="submitTaskQuick('<?php echo htmlspecialchars($order['project_folder']); ?>', '<?php echo htmlspecialchars($order['order_id']); ?>', '<?php echo htmlspecialchars($task['task_id']); ?>')">
+                                                Сдать
+                                            </button>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <?php
+            $htmlCard = ob_get_clean();
+
+            echo json_encode([
+                'success' => true, 
+                'order_id' => $order_id, 
+                'html' => $htmlCard
+            ]);
+            exit;
+        }
+
+        // 3. Изменение сданного количества из модалки
+        if ($action === 'update_task_qty') {
+            if (empty($data['order_id']) || empty($data['task_id']) || !isset($data['qty']) || empty($data['folder'])) {
+                throw new Exception("Недостаточно параметров.");
+            }
+            $projectDir = __DIR__ . '/db_json/' . preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $core = new ProductionCore($projectDir);
+            $core->updateTaskProgress($data['order_id'], $data['task_id'], (float)$data['qty']);
+            
+            $ordersFile = $projectDir . '/orders.json';
+            $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
+            $status = $orders[$data['order_id']]['tasks'][$data['task_id']]['status'] ?? 'READY';
+
+            echo json_encode(['success' => true, 'status' => $status]);
+            exit;
+        }
+
+        // 4. Сброс операции
+        if ($action === 'reset_task') {
+            if (empty($data['order_id']) || empty($data['task_id']) || empty($data['folder'])) {
+                throw new Exception("Недостаточно параметров.");
+            }
+            $projectDir = __DIR__ . '/db_json/' . preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $core = new ProductionCore($projectDir);
+            $core->resetTaskStatus($data['order_id'], $data['task_id']);
+            echo json_encode(['success' => true, 'status' => 'READY']);
+            exit;
+        }
+
+        // 5. Полное удаление всего заказа
+        if ($action === 'delete_order') {
+            if (empty($data['order_id']) || empty($data['folder'])) {
+                throw new Exception("Не указан ID заказа.");
+            }
+            $projectDir = __DIR__ . '/db_json/' . preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $ordersFile = $projectDir . '/orders.json';
+            
+            if (file_exists($ordersFile)) {
+                $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
+                if (isset($orders[$data['order_id']])) {
+                    unset($orders[$data['order_id']]);
+                    file_put_contents($ordersFile, json_encode($orders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+                    echo json_encode(['success' => true]);
+                    exit;
+                }
+            }
+            throw new Exception("Заказ не найден.");
+        }
+
+        throw new Exception("Неизвестное действие.");
+    } catch (Exception $e) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+        exit;
+    }
+}
+
+http_response_code(405);
+echo json_encode(['success' => false, 'error' => 'Метод не поддерживается.']);

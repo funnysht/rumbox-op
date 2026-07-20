@@ -23,64 +23,8 @@ require_once 'erp_core.php'; // Наше ядро ERP/MRP
 // ОБРАБОТКА ДЕЙСТВИЙ ИЗ ORDERS_VIEW (ДО ВЫВОДА HTML)
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $dbJsonDir = __DIR__ . '/db_json';
+  $dbJsonDir = __DIR__ . '/db_json';
 
-    // 1. Создание нового заказа
-    if (isset($_POST['create_new_order'])) {
-        $product_id = $_POST['product_id'] ?? '';
-        $quantity = (float)($_POST['quantity'] ?? 1);
-        $folder = $_POST['target_folder'] ?? '';
-
-        if ($folder && $product_id) {
-            try {
-                $core = new ProductionCore($dbJsonDir . '/' . $folder);
-                $order_id = 'ORD-' . strtoupper(uniqid());
-                $core->createProductionOrder($order_id, $product_id, $quantity);
-                header("Location: " . $_SERVER['PHP_SELF']);
-                exit;
-            } catch (Exception $e) {
-                $_SESSION['order_error'] = $e->getMessage();
-            }
-        }
-    }
-
-    // 2. Частичная сдача количества (Быстрая кнопка "Сдать")
-    if (isset($_POST['action_complete_task'])) {
-        $folder = $_POST['folder'] ?? '';
-        $order_id = $_POST['order_id'] ?? '';
-        $task_id = $_POST['task_id'] ?? '';
-        $qty = (float)($_POST['qty'] ?? 0);
-
-        if ($folder && $order_id && $task_id) {
-            try {
-                $core = new ProductionCore($dbJsonDir . '/' . $folder);
-                $core->completeTask($order_id, $task_id, $qty);
-                header("Location: " . $_SERVER['PHP_SELF']);
-                exit;
-            } catch (Exception $e) {
-                $_SESSION['order_error'] = $e->getMessage();
-            }
-        }
-    }
-
-    // 3. Корректировка количества из модалки
-    if (isset($_POST['action_update_qty'])) {
-        $folder = $_POST['folder'] ?? '';
-        $order_id = $_POST['order_id'] ?? '';
-        $task_id = $_POST['task_id'] ?? '';
-        $qty = (float)($_POST['qty'] ?? 0);
-
-        if ($folder && $order_id && $task_id) {
-            try {
-                $core = new ProductionCore($dbJsonDir . '/' . $folder);
-                $core->updateTaskProgress($order_id, $task_id, $qty);
-                header("Location: " . $_SERVER['PHP_SELF']);
-                exit;
-            } catch (Exception $e) {
-                $_SESSION['order_error'] = $e->getMessage();
-            }
-        }
-    }
 
     // 4. Сброс прогресса операции из модалки
     if (isset($_POST['action_reset_task'])) {
@@ -288,6 +232,9 @@ if (!isset($_SESSION['user'])): ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Учёт Производства Румбоксов</title>
     <link rel="stylesheet" href="css/style.css">
+	<script>
+        window.APP_CONFIG = { apiUrl: '<?php echo API_URL; ?>' };
+    </script>
     <script src="js/script.js"></script>
 </head>
 <body>
@@ -307,18 +254,6 @@ if (!isset($_SESSION['user'])): ?>
                     <a href="index.php?logout=1" class="menu-item-btn logout-link">Выход</a>
                 </div>
             </div>
-
-            <!-- ИНТЕРАКТИВНЫЙ ПЕРЕКЛЮЧАТЕЛЬ ЦЕХА -->
-            <form method="POST" action="" style="margin: 0;">
-                <select name="new_workshop_id" onchange="this.form.submit()" style="padding: 6px 12px; background: #1c1c1f; color: #fff; border: 1px solid var(--border-color); border-radius: 20px; font-weight: bold; cursor: pointer;">
-                    <?php foreach ($WORKSHOPS_DB as $id => $info): ?>
-                        <option value="<?php echo $id; ?>" <?php echo $id === $user_ws ? 'selected' : ''; ?>>
-                            🏭 <?php echo htmlspecialchars($info['name']); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-                <input type="hidden" name="change_workshop_runtime" value="1">
-            </form>
         </div>
 
         <nav>

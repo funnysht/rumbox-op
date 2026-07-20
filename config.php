@@ -26,9 +26,11 @@ define('STOCKS_FILE', __DIR__ . '/data/stocks.json');
 define('HISTORY_FILE', __DIR__ . '/data/history.json');
 define('USERS_FILE', '/var/www/data/users.json');
 define('WORKSHOPS_FILE', __DIR__ . '/data/workshops.json'); // Добавили путь к списку цехов
-
+define('ROOT_PATH', __DIR__); 
+define('API_PATH', ROOT_PATH . '/api.php');
+define('API_URL', '/api.php');
 // Константы для ядра ERP
-define('ERP_DIR', __DIR__ . '/db_json');
+define('ERP_DIR', __DIR__ .'/db_json');
 
 // 3. Динамическая загрузка справочника цехов из JSON
 $WORKSHOPS_DB = [];

@@ -4,7 +4,7 @@ require_once 'erp_core.php';
 
 $dbJsonDir = __DIR__ . '/../db_json';
 
-// 1. Сканируем папки проектов для селектора
+// Сканируем папки проектов исключительно для селектора панели управления
 $savedProjects = [];
 if (is_dir($dbJsonDir)) {
     $dirs = scandir($dbJsonDir);
@@ -19,13 +19,11 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Запоминаем выбранную в селекторе папку для формы запуска
 if (isset($_POST['select_project_folder'])) {
     $_SESSION['active_project_folder'] = trim($_POST['select_project_folder']);
 }
 $activeFolder = $_SESSION['active_project_folder'] ?? ($savedProjects[0] ?? '');
 
-// Загружаем готовую продукцию только для выбранной вверху папки (для формы запуска)
 $finished_items = [];
 if (!empty($activeFolder)) {
     $itemsFile = $dbJsonDir . '/' . $activeFolder . '/items.json';
@@ -34,52 +32,153 @@ if (!empty($activeFolder)) {
         $finished_items = array_filter($items, fn($i) => ($i['type'] ?? '') === 'finished');
     }
 }
+?>
 
-// Забираем ошибку из сессии, если она там есть, и сразу удаляем её
-$error = $_SESSION['order_error'] ?? null;
-unset($_SESSION['order_error']);
+<!-- Мобильные и общие стили для контекстного меню заказа и дедлайнов -->
+<style>
+    .order-card {
+        transition: all 0.3s ease;
+    }
+    .order-deadline-badge {
+        display: inline-flex;
+        align-items: center;
+        background-color: #fef2f2;
+        color: #ef4444;
+        border: 1px solid #fee2e2;
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 600;
+        margin-top: 5px;
+    }
+    .order-dropdown-wrapper {
+        position: relative;
+    }
+    .btn-order-kebab {
+        background: transparent;
+        border: none;
+        color: #a1a1aa;
+        cursor: pointer;
+        font-size: 24px;
+        padding: 4px 12px;
+        line-height: 1;
+        border-radius: 6px;
+    }
+    .btn-order-kebab:active {
+        background: #27272a;
+    }
+    .order-context-menu {
+        display: none;
+        position: absolute;
+        right: 0;
+        top: 36px;
+        background: #1e1e24;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+        z-index: 99;
+        min-width: 170px;
+        overflow: hidden;
+    }
+    .order-context-menu.show {
+        display: block;
+    }
+    .order-context-menu button {
+        display: block;
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        border: none;
+        color: #e4e4e7;
+        padding: 12px 16px;
+        font-size: 14px;
+        cursor: pointer;
+        border-bottom: 1px solid #27272a;
+    }
+    .order-context-menu button:last-child {
+        border-bottom: none;
+    }
+    .order-context-menu button:active {
+        background: #27272a;
+    }
+    .order-context-menu button.menu-delete-btn {
+        color: #f87171;
+        font-weight: bold;
+    }
 
+    .launch-panel-flex {
+        display: flex; 
+        gap: 15px; 
+        flex-wrap: wrap; 
+        align-items: flex-start;
+    }
+    .launch-panel-flex .form-group-item {
+        flex: 1;
+        min-width: 140px;
+    }
+    .launch-panel-flex .form-group-product {
+        flex: 2;
+        min-width: 200px;
+    }
+    .launch-panel-flex select, 
+    .launch-panel-flex input[type="number"], 
+    .launch-panel-flex input[type="date"] {
+        padding: 10px; 
+        border-radius: 6px; 
+        background: #1c1c1f; 
+        color: #fff; 
+        width: 100%; 
+        border: 1px solid #444; 
+        font-size: 14px;
+        box-sizing: border-box;
+        height: 42px;
+    }
+    .launch-panel-flex button.btn-submit-order {
+        padding: 0 20px; 
+        font-weight: bold; 
+        height: 42px; 
+        box-sizing: border-box; 
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
 
-// --- СБОР ВСЕХ ЗАКАЗОВ ИЗ ВСЕХ ПАПОК ---
-$allOrders = [];
-foreach ($savedProjects as $projectFolder) {
-    $ordersFile = $dbJsonDir . '/' . $projectFolder . '/orders.json';
-    if (file_exists($ordersFile)) {
-        $projectOrders = json_decode(file_get_contents($ordersFile), true) ?: [];
-        foreach ($projectOrders as $o) {
-            // Привязываем имя папки к заказу, чтобы знать откуда он
-            $o['project_folder'] = $projectFolder;
-            $allOrders[] = $o;
+    @media (max-width: 768px) {
+        .launch-panel-flex {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .launch-panel-flex .form-group-item,
+        .launch-panel-flex .form-group-product {
+            width: 100%;
+        }
+        .launch-panel-flex button.btn-submit-order {
+            width: 100%;
+        }
+        .order-header-flex {
+            flex-direction: column;
+            align-items: stretch !important;
+        }
+        .order-dropdown-wrapper {
+            position: absolute;
+            top: 15px;
+            right: 15px;
         }
     }
-}
-
-// Сортируем заказы по дате создания (новые вверху)
-usort($allOrders, function($a, $b) {
-    return strcmp($b['created_at'] ?? '', $a['created_at'] ?? '');
-});
-?>
+</style>
 
 <div class="orders-container card">
     <h2>🎯 Диспетчер производства (Параллельный Граф)</h2>
-
-    <?php if (isset($error)): ?>
-        <div class="alert-card danger" style="background: #7f1d1d; color: #fecaca; padding: 12px; border-radius: 6px; margin-bottom: 20px;">
-            ⚠️ <?php echo htmlspecialchars($error); ?>
-        </div>
-    <?php endif; ?>
 
     <!-- ВЕРХНЯЯ ЧАСТЬ: Настройка и Запуск нового производства -->
     <div style="background: #111115; padding: 20px; border-radius: 8px; border: 1px solid var(--border-color); margin-bottom: 30px;">
         <h3 style="margin-top: 0; color: #ff9800; font-size: 1.1rem; margin-bottom: 15px;">🚀 Панель запуска новых заказов</h3>
         
-        <div style="display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-end;">
-            <!-- Шаг 1: Выбор папки -->
-            <form method="POST" action="" style="flex: 1; min-width: 250px; margin: 0;">
-                <label style="font-weight: bold; display: block; margin-bottom: 5px; font-size: 13px;">1. Выберите структуру проекта:</label>
-                <select name="select_project_folder" onchange="this.form.submit()" style="padding: 10px; border-radius: 6px; background: #1c1c1f; color: #fff; width: 100%; border: 1px solid #444; font-size: 14px;">
+        <div class="launch-panel-flex">
+            <div class="form-group-item">
+                <label style="font-weight: bold; display: block; margin-bottom: 5px; font-size: 13px;">1. Структура проекта:</label>
+                <select id="target_folder" onchange="changeProjectFolderAjax(this.value)">
                     <?php if (empty($savedProjects)): ?>
-                        <option value="" disabled selected>Папки в db_json не найдены</option>
+                        <option value="" disabled selected>Папки не найдены</option>
                     <?php else: ?>
                         <?php foreach ($savedProjects as $folder): ?>
                             <option value="<?php echo htmlspecialchars($folder); ?>" <?php echo $folder === $activeFolder ? 'selected' : ''; ?>>
@@ -88,34 +187,34 @@ usort($allOrders, function($a, $b) {
                         <?php endforeach; ?>
                     <?php endif; ?>
                 </select>
-            </form>
+            </div>
 
-            <!-- Шаг 2: Выбор изделия и запуск -->
-            <form method="POST" action="" style="flex: 2; min-width: 300px; display: flex; gap: 15px; align-items: flex-end; margin: 0;">
-                <input type="hidden" name="target_folder" value="<?php echo htmlspecialchars($activeFolder); ?>">
-                
-                <div style="flex: 2;">
-                    <label style="font-weight: bold; display: block; margin-bottom: 5px; font-size: 13px;">2. Выберите готовое изделие:</label>
-                    <select name="product_id" required style="padding: 10px; border-radius: 6px; background: #1c1c1f; color: #fff; width: 100%; border: 1px solid #444; font-size: 14px;">
-                        <?php if (empty($finished_items)): ?>
-                            <option value="" disabled>В этой папке нет изделий с типом "finished"</option>
-                        <?php else: ?>
-                            <?php foreach ($finished_items as $item): ?>
-                                <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?></option>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </select>
-                </div>
+            <div class="form-group-product">
+                <label style="font-weight: bold; display: block; margin-bottom: 5px; font-size: 13px;">2. Выберите готовое изделие:</label>
+                <select id="product_id" required>
+                    <?php if (empty($finished_items)): ?>
+                        <option value="" disabled id="empty-product-option">В этой папке нет изделий "finished"</option>
+                    <?php else: ?>
+                        <?php foreach ($finished_items as $item): ?>
+                            <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?></option>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </select>
+            </div>
 
-                <div style="width: 100px;">
-                    <label style="font-weight: bold; display: block; margin-bottom: 5px; font-size: 13px;">Кол-во:</label>
-                    <input type="number" name="quantity" value="10" min="1" required style="padding: 10px; width: 100%; border-radius: 6px; background: #1c1c1f; color: #fff; border: 1px solid #444; font-size: 14px; text-align: center;">
-                </div>
+            <div style="width: 80px;" class="form-group-item">
+                <label style="font-weight: bold; display: block; margin-bottom: 5px; font-size: 13px;">Кол-во:</label>
+                <input type="number" id="quantity" value="10" min="1" required style="text-align: center;">
+            </div>
 
-                <button type="submit" name="create_new_order" class="btn btn-success" style="padding: 11px 20px; font-weight: bold;" <?php echo empty($finished_items) ? 'disabled' : ''; ?>>
-                    Запустить в работу
-                </button>
-            </form>
+            <div class="form-group-item" style="min-width: 160px;">
+                <label style="font-weight: bold; display: block; margin-bottom: 5px; font-size: 13px;">📅 Дедлайн:</label>
+                <input type="date" id="deadline">
+            </div>
+
+            <button type="button" id="btn-submit-order-el" class="btn btn-success btn-submit-order" onclick="submitNewOrderAjax()" <?php echo empty($finished_items) ? 'disabled' : ''; ?>>
+                Запустить в работу
+            </button>
         </div>
     </div>
 
@@ -124,116 +223,20 @@ usort($allOrders, function($a, $b) {
         <h3 style="margin-top: 0; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
             <span>📋 Активные технологические цепочки (Все проекты)</span>
             <span style="font-size: 13px; background: #27272a; padding: 4px 10px; border-radius: 20px; color: #a1a1aa; font-weight: normal;">
-                Всего заказов в системе: <strong><?php echo count($allOrders); ?></strong>
+                Всего заказов в системе: <strong id="global-orders-count">0</strong>
             </span>
         </h3>
 
-        <?php if (!empty($allOrders)): ?>
-            <?php foreach ($allOrders as $order): ?>
-                <div class="order-card" style="border: 1px solid #27272a; background: #141417; padding: 20px; border-radius: 10px; margin-bottom: 25px; position: relative;">
-                    
-                    <!-- Информационная шапка заказа -->
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; border-bottom: 1px solid #27272a; padding-bottom: 10px; flex-wrap: wrap; gap: 10px;">
-                        <div>
-                            <span style="font-size: 11px; background: #eab308; color: #000; padding: 2px 8px; border-radius: 4px; font-weight: bold; text-transform: uppercase; margin-right: 10px; vertical-align: middle;">
-                                📁 Проект: <?php echo htmlspecialchars($order['project_folder']); ?>
-                            </span>
-                            <h4 style="display: inline-block; margin: 0; font-size: 1.1rem; vertical-align: middle;">
-                                Заказ: <span style="color: #4ade80;"><?php echo htmlspecialchars($order['order_id']); ?></span>
-                            </h4>
-                        </div>
-                        <span style="font-size: 0.85rem; color: var(--text-muted);">Запущен: <?php echo $order['created_at']; ?></span>
-                    </div>
-
-                    <p style="margin: 0 0 15px 0; font-size: 14px;">
-                        <strong>Целевой продукт:</strong> <?php echo htmlspecialchars($order['product_name']); ?> 
-                        <span style="color: #ff9800; font-weight: bold; margin-left: 5px;"><?php echo $order['target_qty']; ?> шт.</span>
-                    </p>
-
-                    <!-- Сетка технологических операций (Задач) -->
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px;">
-                        <?php foreach ($order['tasks'] as $task): ?>
-                            <?php 
-                                $status_color = '#18181b'; 
-                                $status_text = 'В очереди';
-                                $border_color = '#27272a';
-                                if ($task['status'] === 'READY') {
-                                    $status_color = '#064e3b';
-                                    $status_text = 'В работе';
-                                    $border_color = '#059669';
-                                } elseif ($task['status'] === 'COMPLETED') {
-                                    $status_color = '#1e1b4b';
-                                    $status_text = 'Выполнено';
-                                    $border_color = '#4338ca';
-                                }
-                            ?>
-                            <div class="task-card" style="background: <?php echo $status_color; ?>; padding: 15px; border-radius: 8px; border: 1px solid <?php echo $border_color; ?>; position: relative; display: flex; flex-direction: column; justify-content: space-between; min-height: 180px;">
-                                
-                                <!-- Кнопка контекстного меню (Три вертикальные точки) -->
-                                <div style="position: absolute; top: 10px; right: 10px;">
-                                    <button onclick="openTaskModal(event, '<?php echo htmlspecialchars($order['project_folder']); ?>', '<?php echo htmlspecialchars($order['order_id']); ?>', '<?php echo htmlspecialchars($task['task_id']); ?>', <?php echo (float)$task['qty_to_produce']; ?>, <?php echo (float)($task['qty_produced'] ?? 0); ?>)" 
-                                            style="background: none; border: none; color: #a1a1aa; cursor: pointer; font-size: 1.3rem; padding: 0 5px; line-height: 1;">
-                                        ⋮
-                                    </button>
-                                </div>
-
-                                <div>
-                                    <div style="display: flex; justify-content: space-between; gap: 20px; padding-right: 15px; margin-bottom: 8px;">
-                                        <strong style="color: #38bdf8; font-size: 13px;">[Цех <?php echo htmlspecialchars($task['workshop']); ?>]</strong>
-                                        <span style="font-size: 10px; text-transform: uppercase; font-weight: bold; color: #cbd5e1;"><?php echo $status_text; ?></span>
-                                    </div>
-                                    
-                                    <!-- Деталь/Узел -->
-                                    <div style="font-weight: bold; font-size: 15px; color: #f3f4f6; border-bottom: 1px dashed #3f3f46; padding-bottom: 6px; margin-bottom: 8px;">
-                                        🛠️ <?php echo htmlspecialchars($task['output_item_name'] ?? $task['output_item_id'] ?? 'Неизвестная деталь'); ?>
-                                    </div>
-
-                                    <div style="font-size: 13px; color: #cbd5e1;">
-                                        <strong>Операция:</strong> <?php echo htmlspecialchars($task['operation']); ?>
-                                    </div>
-                                </div>
-
-                                <!-- Сдача количества / Прогресс -->
-                                <div style="margin-top: 15px; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
-                                    <div style="font-size: 12px; color: #cbd5e1; display: flex; justify-content: space-between; margin-bottom: 5px;">
-                                        <span>План: <strong><?php echo $task['qty_to_produce']; ?> шт.</strong></span>
-                                        <span>Сдано: <strong style="color: #4ade80;"><?php echo $task['qty_produced'] ?? 0; ?> шт.</strong></span>
-                                    </div>
-
-                                    <?php if ($task['status'] === 'READY'): ?>
-                                        <form method="POST" action="" style="display: flex; gap: 8px; margin: 5px 0 0 0;">
-                                            <input type="hidden" name="folder" value="<?php echo htmlspecialchars($order['project_folder']); ?>">
-                                            <input type="hidden" name="order_id" value="<?php echo htmlspecialchars($order['order_id']); ?>">
-                                            <input type="hidden" name="task_id" value="<?php echo htmlspecialchars($task['task_id']); ?>">
-                                            
-                                            <input type="number" name="qty" 
-                                                   value="<?php echo $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); ?>" 
-                                                   min="0.1" step="any" required 
-                                                   style="flex: 1; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center;">
-                                            <button type="submit" name="action_complete_task" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;">
-                                                Сдать
-                                            </button>
-                                        </form>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        <?php else: ?>
-            <p style="color: var(--text-muted); font-style: italic; text-align: center; padding: 40px; background: #111115; border-radius: 8px; border: 1px dashed var(--border-color);">
-                В системе пока нет ни одного активного заказа. Выберите проект в верхней панели и запустите производство!
-            </p>
-        <?php endif; ?>
+        <!-- Контейнер заполняется полностью на клиенте через loadGlobalOrders() -->
+        <div id="orders-list-wrapper"></div>
     </div>
 </div>
 
-<!-- Модальное окно корректировки и отмены параметров операции -->
+<!-- Модальное окно управления конкретной операцией детали -->
 <div id="task-context-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; justify-content: center; align-items: center;">
     <div style="background: #1e1e24; border: 1px solid #3f3f46; padding: 25px; border-radius: 10px; width: 100%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-            <h3 style="margin: 0; font-size: 1.1rem; color: #f3f4f6;">⚙️ Параметры операции</h3>
+            <h3 style="margin: 0; font-size: 1.1rem; color: #f3f4f6;">⚙️ Управление операцией детали</h3>
             <button onclick="closeTaskModal()" style="background: none; border: none; color: #a1a1aa; font-size: 1.5rem; cursor: pointer; line-height: 1;">&times;</button>
         </div>
 
@@ -243,65 +246,85 @@ usort($allOrders, function($a, $b) {
             <div>ID Задачи: <strong id="modal-info-task" style="color: #fff;">-</strong></div>
         </div>
 
-        <!-- Форма 1: Корректировка количества сданного -->
-        <form method="POST" action="" style="margin-bottom: 20px;">
-            <input type="hidden" name="folder" id="modal-form-folder-1">
-            <input type="hidden" name="order_id" id="modal-form-order-1">
-            <input type="hidden" name="task_id" id="modal-form-task-1">
-
+        <div style="margin-bottom: 20px;">
             <label style="display: block; font-size: 13px; font-weight: bold; margin-bottom: 8px; color: #e4e4e7;">
-                Изменить сданное количество (Факт):
+                Изменить количество (Сдано):
             </label>
             <div style="display: flex; gap: 10px;">
-                <input type="number" name="qty" id="modal-qty-input" step="any" min="0" required
+                <input type="number" id="modal-qty-input" step="any" min="0" required
                        style="flex: 1; padding: 8px; border-radius: 6px; background: #0f172a; color: #fff; border: 1px solid #4f46e5; text-align: center;">
-                <button type="submit" name="action_update_qty" class="btn" style="background: #4f46e5; color: white; padding: 8px 15px; border-radius: 6px; font-weight: bold; cursor: pointer;">
-                    Сохранить
+                <button type="button" onclick="saveTaskQtyAjax()" style="background: #4f46e5; color: white; padding: 8px 15px; border-radius: 6px; font-weight: bold; border:none; cursor: pointer;">
+                    Применить
                 </button>
             </div>
-        </form>
+        </div>
 
-        <hr style="border-color: #3f3f46; margin-bottom: 20px;">
+        <hr style="border-color: #3f3f46; margin-bottom: 15px;">
 
-        <!-- Форма 2: Полный сброс статуса и прогресса -->
-        <form method="POST" action="" onsubmit="return confirm('Вы уверены, что хотите сбросить прогресс операции и вернуть её в статус Ожидания?')">
-            <input type="hidden" name="folder" id="modal-form-folder-2">
-            <input type="hidden" name="order_id" id="modal-form-order-2">
-            <input type="hidden" name="task_id" id="modal-form-task-2">
-
-            <button type="submit" name="action_reset_task" class="btn btn-danger" style="width: 100%; padding: 10px; font-weight: bold; text-align: center; display: block;">
-                🔄 Сбросить операцию (В ожидание)
-            </button>
-        </form>
+        <button type="button" onclick="resetTaskStatusAjax()" class="btn" style="width: 100%; padding: 10px; background:#4338ca; color:#fff; font-weight: bold; display: block; border:none; border-radius:6px; cursor:pointer;">
+            🔄 Вернуть операцию в очередь (Сброс прогресса)
+        </button>
     </div>
 </div>
 
-<!-- Логика модального окна -->
 <script>
+document.addEventListener("DOMContentLoaded", function() {
+    const dateInput = document.getElementById('deadline');
+    if(dateInput && !dateInput.value) {
+        const today = new Date().toISOString().split('T')[0];
+        dateInput.value = today;
+    }
+    // SPA-Загрузка всех данных при первом открытии
+    loadGlobalOrders();
+});
+
+document.addEventListener('click', function(e) {
+    if (!e.target.matches('.btn-order-kebab')) {
+        document.querySelectorAll('.order-context-menu').forEach(menu => {
+            menu.classList.remove('show');
+        });
+    }
+});
+
+function toggleOrderDropdown(event, orderId) {
+    event.stopPropagation();
+    document.querySelectorAll('.order-context-menu').forEach(menu => {
+        if (menu.id !== 'dropdown-' + orderId) {
+            menu.classList.remove('show');
+        }
+    });
+    const currentMenu = document.getElementById('dropdown-' + orderId);
+    if (currentMenu) {
+        currentMenu.classList.toggle('show');
+    }
+}
+
+function editOrderTrigger(folder, orderId) {
+    alert('Редактирование параметров заказа ' + orderId + ' (Папка: ' + folder + ')');
+}
+
+function completeOrderPlaceholder(folder, orderId) {
+    alert('Заказ ' + orderId + ' принудительно завершен.');
+}
+
+let currentModalFolder = '';
+let currentModalOrderId = '';
+let currentModalTaskId = '';
+
 function openTaskModal(event, folder, orderId, taskId, planQty, currentQty) {
     event.stopPropagation();
+    currentModalFolder = folder;
+    currentModalOrderId = orderId;
+    currentModalTaskId = taskId;
     
-    // Заполняем текстовую информацию в модалке
     document.getElementById('modal-info-folder').innerText = folder;
     document.getElementById('modal-info-order').innerText = orderId;
     document.getElementById('modal-info-task').innerText = taskId;
     
-    // Передаем значения в скрытые поля формы 1 (корректировка)
-    document.getElementById('modal-form-folder-1').value = folder;
-    document.getElementById('modal-form-order-1').value = orderId;
-    document.getElementById('modal-form-task-1').value = taskId;
-    
-    // Передаем значения в скрытые поля формы 2 (сброс)
-    document.getElementById('modal-form-folder-2').value = folder;
-    document.getElementById('modal-form-order-2').value = orderId;
-    document.getElementById('modal-form-task-2').value = taskId;
-
-    // Настраиваем инпут ввода количества
     const qtyInput = document.getElementById('modal-qty-input');
     qtyInput.value = currentQty;
     qtyInput.setAttribute('max', planQty);
 
-    // Отображаем модалку
     document.getElementById('task-context-modal').style.display = 'flex';
 }
 
@@ -309,7 +332,349 @@ function closeTaskModal() {
     document.getElementById('task-context-modal').style.display = 'none';
 }
 
-// Закрытие модального окна по клику в серую зону вокруг
+// --- НОВОЕ: Клиентский рендеринг всей базы заказов (SPA Ядро) ---
+function loadGlobalOrders() {
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_all_orders' })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.success) {
+            const wrapper = document.getElementById('orders-list-wrapper');
+            const countBadge = document.getElementById('global-orders-count');
+            
+            if(!wrapper) return;
+            wrapper.innerHTML = '';
+            
+            countBadge.innerText = data.orders.length;
+            
+            if(data.orders.length === 0) {
+                wrapper.innerHTML = `
+                    <p id="no-orders-empty-state" style="color: var(--text-muted); font-style: italic; text-align: center; padding: 40px; background: #111115; border-radius: 8px; border: 1px dashed var(--border-color);">
+                        В системе пока нет ни одного активного заказа. Выберите проект в верхней панели и запустите производство!
+                    </p>`;
+                return;
+            }
+
+            data.orders.forEach(order => {
+                wrapper.innerHTML += renderOrderCardJS(order, data.workshops);
+            });
+        }
+    }).catch(e => console.error("Ошибка SPA-загрузки графа:", e));
+}
+
+function renderOrderCardJS(order, workshopsMap) {
+    let deadlineBadge = order.deadline ? `<br class="mobile-break" style="display:none;"><span class="order-deadline-badge">⏳ Дедлайн: ${escapeHtml(order.deadline)}</span>` : '';
+    
+    let tasksHtml = '';
+    // Поддержка как ассоциативных массивов, так и списков тасок
+    let tasksList = Array.isArray(order.tasks) ? order.tasks : Object.values(order.tasks);
+    
+    tasksList.forEach(task => {
+        let statusColor = '#18181b'; 
+        let statusText = 'В очереди';
+        let borderColor = '#27272a';
+        if (task.status === 'READY') {
+            statusColor = '#064e3b';
+            statusText = 'В работе';
+            borderColor = '#059669';
+        } else if (task.status === 'COMPLETED') {
+            statusColor = '#1e1b4b';
+            statusText = 'Выполнено';
+            borderColor = '#4338ca';
+        }
+
+        let workshopDisplayName = workshopsMap[task.workshop] ? workshopsMap[task.workshop] : 'Цех ' + task.workshop;
+        let itemName = task.output_item_name ? task.output_item_name : (task.output_item_id ? task.output_item_id : 'Неизвестная деталь');
+        let qtyProduced = task.qty_produced ?? 0;
+
+        let quickAction = '';
+        if (task.status === 'READY') {
+            let remain = task.qty_to_produce - qtyProduced;
+            quickAction = `
+                <div style="display: flex; gap: 8px; margin: 5px 0 0 0;">
+                    <input type="number" id="quick-qty-${task.task_id}" value="${remain}" min="0.1" step="any" required style="flex: 1; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center;">
+                    <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;" onclick="submitTaskQuick('${escapeHtml(order.project_folder)}', '${escapeHtml(order.order_id)}', '${escapeHtml(task.task_id)}')">Сдать</button>
+                </div>`;
+        }
+
+        tasksHtml += `
+            <div class="task-card" data-card-task-id="${escapeHtml(task.task_id)}" style="background: ${statusColor}; padding: 15px; border-radius: 8px; border: 1px solid ${borderColor}; position: relative; display: flex; flex-direction: column; justify-content: space-between; min-height: 180px;">
+                <div style="position: absolute; top: 10px; right: 10px;">
+                    <button onclick="openTaskModal(event, '${escapeHtml(order.project_folder)}', '${escapeHtml(order.order_id)}', '${escapeHtml(task.task_id)}', ${parseFloat(task.qty_to_produce)}, ${parseFloat(qtyProduced)})" style="background: none; border: none; color: #a1a1aa; cursor: pointer; font-size: 1.3rem; padding: 0 5px; line-height: 1;">⚙️</button>
+                </div>
+                <div>
+                    <div style="display: flex; justify-content: space-between; gap: 20px; padding-right: 15px; margin-bottom: 8px;">
+                        <strong style="color: #38bdf8; font-size: 13px;">[${escapeHtml(workshopDisplayName)}]</strong>
+                        <span class="task-status-badge" style="font-size: 10px; text-transform: uppercase; font-weight: bold; color: #cbd5e1;">${statusText}</span>
+                    </div>
+                    <div style="font-weight: bold; font-size: 15px; color: #f3f4f6; border-bottom: 1px dashed #3f3f46; padding-bottom: 6px; margin-bottom: 8px;">🛠️ ${escapeHtml(itemName)}</div>
+                    <div style="font-size: 13px; color: #cbd5e1;"><strong>Операция:</strong> ${escapeHtml(task.operation)}</div>
+                </div>
+                <div class="task-progress-block" style="margin-top: 15px; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
+                    <div style="font-size: 12px; color: #cbd5e1; display: flex; justify-content: space-between; margin-bottom: 5px;">
+                        <span>План: <strong>${task.qty_to_produce} шт.</strong></span>
+                        <span>Сдано: <strong class="produced-qty-text" style="color: #4ade80;">${qtyProduced} шт.</strong></span>
+                    </div>
+                    <div class="quick-action-container">${quickAction}</div>
+                </div>
+            </div>`;
+    });
+
+    return `
+        <div class="order-card" data-order-id="${escapeHtml(order.order_id)}" data-project-folder="${escapeHtml(order.project_folder)}" style="border: 1px solid #27272a; background: #141417; padding: 20px; border-radius: 10px; margin-bottom: 25px; position: relative;">
+            <div class="order-header-flex" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; border-bottom: 1px solid #27272a; padding-bottom: 10px; flex-wrap: wrap; gap: 10px;">
+                <div>
+                    <span style="font-size: 11px; background: #eab308; color: #000; padding: 2px 8px; border-radius: 4px; font-weight: bold; text-transform: uppercase; margin-right: 10px; vertical-align: middle;">📁 Проект: ${escapeHtml(order.project_folder)}</span>
+                    <h4 style="display: inline-block; margin: 0; font-size: 1.1rem; vertical-align: middle;">Заказ: <span style="color: #4ade80;">${escapeHtml(order.order_id)}</span></h4>
+                    ${deadlineBadge}
+                </div>
+                <div class="order-dropdown-wrapper">
+                    <button type="button" class="btn-order-kebab" onclick="toggleOrderDropdown(event, '${escapeHtml(order.order_id)}')">⋮</button>
+                    <div class="order-context-menu" id="dropdown-${escapeHtml(order.order_id)}">
+                        <button type="button" onclick="editOrderTrigger('${escapeHtml(order.project_folder)}', '${escapeHtml(order.order_id)}')">✏️ Изменить</button>
+                        <button type="button" onclick="completeOrderPlaceholder('${escapeHtml(order.project_folder)}', '${escapeHtml(order.order_id)}')">✅ Завершить</button>
+                        <button type="button" class="menu-delete-btn" onclick="deleteOrderTopAjax('${escapeHtml(order.project_folder)}', '${escapeHtml(order.order_id)}')">🗑️ Удалить заказ</button>
+                    </div>
+                </div>
+            </div>
+            <p style="margin: 0 0 15px 0; font-size: 14px;"><strong>Целевой продукт:</strong> ${escapeHtml(order.product_name)} <span style="color: #ff9800; font-weight: bold; margin-left: 5px;">${order.target_qty} шт.</span></p>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px;">${tasksHtml}</div>
+        </div>`;
+}
+
+function escapeHtml(string) {
+    return String(string).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+function updateTaskDOM(orderId, taskId, newQty, status) {
+    const orderCard = document.querySelector(`.order-card[data-order-id="${orderId}"]`);
+    if (!orderCard) return;
+
+    const taskCard = orderCard.querySelector(`.task-card[data-card-task-id="${taskId}"]`);
+    if (!taskCard) return;
+
+    const textNode = taskCard.querySelector('.produced-qty-text');
+    if (textNode) textNode.innerText = newQty + ' шт.';
+
+    const badge = taskCard.querySelector('.task-status-badge');
+    const quickContainer = taskCard.querySelector('.quick-action-container');
+
+    if (status === 'COMPLETED') {
+        taskCard.style.background = '#1e1b4b';
+        taskCard.style.borderColor = '#4338ca';
+        if (badge) badge.innerText = 'Выполнено';
+        if (quickContainer) quickContainer.innerHTML = '';
+    } else if (status === 'READY') {
+        taskCard.style.background = '#064e3b';
+        taskCard.style.borderColor = '#059669';
+        if (badge) badge.innerText = 'В работе';
+    } else {
+        taskCard.style.background = '#18181b';
+        taskCard.style.borderColor = '#27272a';
+        if (badge) badge.innerText = 'В очереди';
+        if (quickContainer) quickContainer.innerHTML = '';
+    }
+}
+
+function changeProjectFolderAjax(folderName) {
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'change_active_folder', folder: folderName })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.success) {
+            const productSelect = document.getElementById('product_id');
+            const submitBtn = document.getElementById('btn-submit-order-el');
+            productSelect.innerHTML = '';
+
+            if (data.items && data.items.length > 0) {
+                data.items.forEach(item => {
+                    const opt = document.createElement('option');
+                    opt.value = item.id;
+                    opt.textContent = item.name;
+                    productSelect.appendChild(opt);
+                });
+                submitBtn.disabled = false;
+            } else {
+                const opt = document.createElement('option');
+                opt.value = "";
+                opt.disabled = true;
+                opt.selected = true;
+                opt.textContent = 'В этой папке нет изделий "finished"';
+                productSelect.appendChild(opt);
+                submitBtn.disabled = true;
+            }
+        } else {
+            alert('Ошибка смены папки: ' + data.error);
+        }
+    }).catch(e => console.error(e));
+}
+
+// Переписано под SPA: после создания перерисовываем глобальный граф
+function submitNewOrderAjax() {
+    const folder = document.getElementById('target_folder').value;
+    const productId = document.getElementById('product_id').value;
+    const qty = document.getElementById('quantity').value;
+    const deadline = document.getElementById('deadline').value;
+
+    if(!productId) {
+        alert('Выберите готовое изделие!');
+        return;
+    }
+
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'create_order',
+            folder: folder,
+            product_id: productId,
+            quantity: qty,
+            deadline: deadline
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.success) {
+            loadGlobalOrders(); // Запрашиваем актуальный отсортированный массив
+            document.getElementById('quantity').value = 10;
+        } else {
+            alert('Ошибка создания заказа: ' + (data.error || 'Неизвестная ошибка'));
+        }
+    }).catch(e => console.error("Ошибка при отправке заказа:", e));
+}
+
+function submitTaskQuick(folder, orderId, taskId) {
+    const qtyInput = document.getElementById('quick-qty-' + taskId);
+    const qty = parseFloat(qtyInput.value);
+    
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'complete_task', folder: folder, order_id: orderId, task_id: taskId, qty: qty })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.success) {
+            updateTaskDOM(orderId, taskId, data.updated_produced, data.status);
+            refreshOrderChainStructure(folder, orderId);
+        } else {
+            alert('Ошибка: ' + data.error);
+        }
+    });
+}
+
+function saveTaskQtyAjax() {
+    const qty = parseFloat(document.getElementById('modal-qty-input').value);
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'update_task_qty',
+            folder: currentModalFolder,
+            order_id: currentModalOrderId,
+            task_id: currentModalTaskId,
+            qty: qty
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.success) {
+            closeTaskModal();
+            updateTaskDOM(currentModalOrderId, currentModalTaskId, qty, data.status || 'READY');
+            refreshOrderChainStructure(currentModalFolder, currentModalOrderId);
+        } else {
+            alert('Ошибка изменения: ' + data.error);
+        }
+    });
+}
+
+function resetTaskStatusAjax() {
+    if(!confirm('Вы уверены, что хотите сбросить прогресс операции?')) return;
+    
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'reset_task',
+            folder: currentModalFolder,
+            order_id: currentModalOrderId,
+            task_id: currentModalTaskId
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.success) {
+            closeTaskModal();
+            updateTaskDOM(currentModalOrderId, currentModalTaskId, 0, 'READY');
+            refreshOrderChainStructure(currentModalFolder, currentModalOrderId);
+        } else {
+            alert('Ошибка сброса: ' + data.error);
+        }
+    });
+}
+
+// Переписано под SPA: после удаления обновляем всю сетку
+function deleteOrderTopAjax(folder, orderId) {
+    if(!confirm('ВНИМАНИЕ! Вы действительно хотите безвозвратно УДАЛИТЬ весь заказ ' + orderId + ' из системы?')) return;
+    
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'delete_order',
+            folder: folder,
+            order_id: orderId
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.success) {
+            const targetCard = document.querySelector(`.order-card[data-order-id="${orderId}"]`);
+            if (targetCard) {
+                targetCard.style.transform = 'scale(0.95)';
+                targetCard.style.opacity = '0';
+                setTimeout(() => {
+                    loadGlobalOrders();
+                }, 300);
+            }
+        } else {
+            alert('Ошибка при удалении заказа: ' + data.error);
+        }
+    });
+}
+
+function refreshOrderChainStructure(folder, orderId) {
+    fetch(`api.php?get_order_status=1&folder=${encodeURIComponent(folder)}&order_id=${encodeURIComponent(orderId)}`)
+    .then(res => res.json())
+    .then(data => {
+        if (data.success && data.order && data.order.tasks) {
+            Object.keys(data.order.tasks).forEach(taskId => {
+                const t = data.order.tasks[taskId];
+                updateTaskDOM(orderId, taskId, t.qty_produced || 0, t.status);
+                
+                const taskCard = document.querySelector(`.order-card[data-order-id="${orderId}"] .task-card[data-card-task-id="${taskId}"]`);
+                if(taskCard) {
+                    const quickContainer = taskCard.querySelector('.quick-action-container');
+                    if(quickContainer && t.status === 'READY' && !quickContainer.querySelector('input')) {
+                        const rem = t.qty_to_produce - (t.qty_produced || 0);
+                        quickContainer.innerHTML = `
+                            <div style="display: flex; gap: 8px; margin: 5px 0 0 0;">
+                                <input type="number" id="quick-qty-${taskId}" value="${rem}" min="0.1" step="any" required style="flex: 1; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center;">
+                                <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;" onclick="submitTaskQuick('${folder}', '${orderId}', '${taskId}')">Сдать</button>
+                            </div>`;
+                    }
+                }
+            });
+        }
+    }).catch(e => console.log("Фоновое обновление графа: ", e));
+}
+
 window.onclick = function(event) {
     const modal = document.getElementById('task-context-modal');
     if (event.target === modal) {
