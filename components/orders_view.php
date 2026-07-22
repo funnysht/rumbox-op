@@ -360,9 +360,85 @@ function loadGlobalOrders() {
 
             data.orders.forEach(order => {
                 wrapper.innerHTML += renderOrderCardJS(order, data.workshops);
+                __ordersSnapshot[order.order_id] = JSON.stringify(order);
             });
         }
     }).catch(e => console.error("Ошибка SPA-загрузки графа:", e));
+}
+
+// ==========================================
+// ЖИВОЕ ОБНОВЛЕНИЕ: точечный патч карточек заказов без полной перерисовки
+// (вызывается общим поллингом из script.js, когда сервер сообщил, что что-то поменялось)
+// ==========================================
+let __ordersSnapshot = {};
+
+function pollGlobalOrders() {
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_all_orders' })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) return;
+
+        const wrapper = document.getElementById('orders-list-wrapper');
+        if (!wrapper) return;
+
+        const countBadge = document.getElementById('global-orders-count');
+        if (countBadge) countBadge.innerText = data.orders.length;
+
+        const incomingIds = new Set();
+
+        data.orders.forEach(order => {
+            incomingIds.add(order.order_id);
+
+            const signature = JSON.stringify(order);
+            if (__ordersSnapshot[order.order_id] === signature) {
+                return; // для этого заказа ничего не поменялось — не трогаем DOM
+            }
+
+            const existingCard = wrapper.querySelector(`.order-card[data-order-id="${order.order_id}"]`);
+
+            if (!existingCard) {
+                // Новый заказ, запущенный другим пользователем — добавляем карточку
+                const noOrdersEl = document.getElementById('no-orders-empty-state');
+                if (noOrdersEl) noOrdersEl.remove();
+                wrapper.insertAdjacentHTML('afterbegin', renderOrderCardJS(order, data.workshops));
+                __ordersSnapshot[order.order_id] = signature;
+                return;
+            }
+
+            // Не перерисовываем карточку, если пользователь прямо сейчас с ней взаимодействует
+            // (открыто контекстное меню или он печатает количество для сдачи) — попробуем на следующем тике
+            const menuOpen = existingCard.querySelector('.order-context-menu.show');
+            const activeEl = document.activeElement;
+            const isTypingHere = activeEl && existingCard.contains(activeEl) && activeEl.tagName === 'INPUT';
+            if (menuOpen || isTypingHere) {
+                return;
+            }
+
+            existingCard.outerHTML = renderOrderCardJS(order, data.workshops);
+            __ordersSnapshot[order.order_id] = signature;
+        });
+
+        // Удаляем карточки заказов, которых больше нет (удалены другим пользователем)
+        Object.keys(__ordersSnapshot).forEach(orderId => {
+            if (!incomingIds.has(orderId)) {
+                delete __ordersSnapshot[orderId];
+                const staleCard = wrapper.querySelector(`.order-card[data-order-id="${orderId}"]`);
+                if (staleCard) staleCard.remove();
+            }
+        });
+
+        if (data.orders.length === 0 && !document.getElementById('no-orders-empty-state')) {
+            wrapper.innerHTML = `
+                <p id="no-orders-empty-state" style="color: var(--text-muted); font-style: italic; text-align: center; padding: 40px; background: #111115; border-radius: 8px; border: 1px dashed var(--border-color);">
+                    В системе пока нет ни одного активного заказа. Выберите проект в верхней панели и запустите производство!
+                </p>`;
+        }
+    })
+    .catch(e => console.log("Фоновый поллинг заказов: ", e));
 }
 
 function renderOrderCardJS(order, workshopsMap) {

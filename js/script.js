@@ -146,6 +146,56 @@ document.addEventListener('click', function() {
     });
 });
 
+// ==========================================
+// ЖИВОЕ ОБНОВЛЕНИЕ ЭКРАНА (POLLING) — общее для вкладок "Заказы" и "Смена"
+// ==========================================
+// Идея: раз в несколько секунд спрашиваем сервер только "что-нибудь поменялось?"
+// (дешёвая проверка filemtime), и только если версия реально изменилась —
+// запрашиваем актуальные данные и точечно патчим DOM. Так почти всё время
+// поллинг не нагружает сервер и не мешает пользователю (не сбрасывает
+// открытые меню/поля ввода на других вкладках других пользователей).
+(function() {
+    let lastKnownVersion = null;
+    const POLL_INTERVAL_MS = 3000;
+    let pollInFlight = false;
+
+    function checkForUpdates() {
+        // Не дёргаем сервер, если вкладка браузера сейчас неактивна/свёрнута
+        if (document.hidden || pollInFlight) return;
+        pollInFlight = true;
+
+        fetch('api.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'check_updates' })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (!data.success) return;
+
+            if (lastKnownVersion === null) {
+                // Первая проверка после загрузки страницы — просто запоминаем версию.
+                // Перерисовывать нечего: контент и так свежий после серверного рендера.
+                lastKnownVersion = data.version;
+                return;
+            }
+
+            if (data.version !== lastKnownVersion) {
+                lastKnownVersion = data.version;
+                // Эти функции определены на конкретных вкладках (orders_view.php / shift.php).
+                // Если вкладки нет на странице — функции просто не существует, и мы её пропускаем.
+                if (typeof pollGlobalOrders === 'function') pollGlobalOrders();
+                if (typeof pollMyTasks === 'function') pollMyTasks();
+            }
+        })
+        .catch(() => { /* сетевые сбои поллинга не показываем пользователю */ })
+        .finally(() => { pollInFlight = false; });
+    }
+
+    document.addEventListener('DOMContentLoaded', checkForUpdates);
+    setInterval(checkForUpdates, POLL_INTERVAL_MS);
+})();
+
 function deleteLogEntry(time) {
     if (confirm("Вы уверены, что хотите удалить эту запись? Это действие отменит операцию и вернет количество деталей на склад.")) {
         const form = document.createElement('form');

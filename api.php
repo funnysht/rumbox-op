@@ -98,6 +98,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             exit;
         }
 
+        // ЖИВОЕ ОБНОВЛЕНИЕ: лёгкий "пульс" — просто mtime всех orders.json, без парсинга JSON.
+        // Фронтенд дёргает это часто (раз в 3 сек), поэтому тут не должно быть ничего тяжелее stat().
+        if ($action === 'check_updates') {
+            $dbJsonDir = __DIR__ . '/db_json';
+            $version = 0;
+            if (is_dir($dbJsonDir)) {
+                foreach (scandir($dbJsonDir) as $dir) {
+                    if ($dir === '.' || $dir === '..' || !is_dir($dbJsonDir . '/' . $dir)) continue;
+                    $ordersFile = $dbJsonDir . '/' . $dir . '/orders.json';
+                    if (file_exists($ordersFile)) {
+                        $mtime = filemtime($ordersFile);
+                        if ($mtime > $version) $version = $mtime;
+                    }
+                }
+            }
+            echo json_encode(['success' => true, 'version' => $version]);
+            exit;
+        }
+
+        // ЖИВОЕ ОБНОВЛЕНИЕ: список активных задач текущего пользователя (для вкладки "Смена"),
+        // тот же алгоритм, что и в components/shift.php при первой отрисовке, но в виде JSON.
+        if ($action === 'get_my_tasks') {
+            $userWs = (int)($_SESSION['user']['current_workshop'] ?? 0);
+            $dbJsonDir = __DIR__ . '/db_json';
+            $myTasks = [];
+
+            if (is_dir($dbJsonDir)) {
+                foreach (scandir($dbJsonDir) as $dir) {
+                    if ($dir === '.' || $dir === '..' || !is_dir($dbJsonDir . '/' . $dir)) continue;
+                    $ordersFile = $dbJsonDir . '/' . $dir . '/orders.json';
+                    if (!file_exists($ordersFile)) continue;
+
+                    $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
+                    foreach ($orders as $orderId => $order) {
+                        $tasks = $order['tasks'] ?? [];
+                        foreach ($tasks as $taskId => $task) {
+                            if ((int)($task['workshop'] ?? 0) === $userWs && $task['status'] !== 'COMPLETED') {
+                                $myTasks[] = array_merge($task, [
+                                    'order_id' => $orderId,
+                                    'folder' => $dir,
+                                    'product_name' => $order['product_name'] ?? $order['product_id']
+                                ]);
+                            }
+                        }
+                    }
+                }
+            }
+            $myTasks = array_reverse($myTasks);
+
+            echo json_encode(['success' => true, 'tasks' => $myTasks]);
+            exit;
+        }
+
         // Асинхронная смена активной папки проекта в сессии и отдача её изделий
         if ($action === 'change_active_folder') {
             if (empty($data['folder'])) {

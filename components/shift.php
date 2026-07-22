@@ -426,110 +426,258 @@ $my_active_tasks = array_reverse($my_active_tasks);
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', () => {
-    const ajaxForms = document.querySelectorAll('.quick-ajax-form');
+// Снимок текущих задач для живого поллинга (см. pollMyTasks ниже).
+// Заполняем данными первого серверного рендера, чтобы первый же тик поллинга
+// не считал все карточки "изменившимися" и не перерисовывал их зря.
+let __tasksSnapshot = {};
+<?php $__jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT; ?>
+<?php foreach ($my_active_tasks as $__t): ?>
+__tasksSnapshot[<?php echo json_encode($__t['task_id'], $__jsonFlags); ?>] = JSON.stringify(<?php echo json_encode($__t, $__jsonFlags); ?>);
+<?php endforeach; ?>
 
-    ajaxForms.forEach(form => {
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault(); 
+// Делегирование событий: слушаем submit на всём документе, а не на конкретных формах.
+// Это критично для живого обновления — карточки, добавленные poll'ингом динамически,
+// не имеют собственных обработчиков, но submit из них всё равно всплывёт сюда.
+document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('.quick-ajax-form');
+    if (!form) return;
+    e.preventDefault();
 
-            const submitBtn = form.querySelector('.submit-btn');
-            const qtyInput = form.querySelector('.qty-input');
-            
-            const orderId = form.dataset.orderId;
-            const taskId = form.dataset.taskId;
-            const totalQty = parseFloat(form.dataset.totalQty || 0);
-            const folder = form.dataset.folder;
-            const qty = parseFloat(qtyInput.value);
+    const submitBtn = form.querySelector('.submit-btn');
+    const qtyInput = form.querySelector('.qty-input');
 
-			if (!folder) {
-			    console.error("Атрибут data-folder отсутствует на форме!");
-			    alert("Ошибка: Не удалось определить папку проекта.");
-			    return;
-			}
-			
-            if (isNaN(qty) || qty <= 0) {
-                alert('Укажите корректное количество для сдачи.');
-                return;
-            }
+    const orderId = form.dataset.orderId;
+    const taskId = form.dataset.taskId;
+    const totalQty = parseFloat(form.dataset.totalQty || 0);
+    const folder = form.dataset.folder;
+    const qty = parseFloat(qtyInput.value);
 
-            submitBtn.disabled = true;
-            const nativeText = submitBtn.innerText;
-            submitBtn.innerText = '⏳ Сохранение...';
+    if (!folder) {
+        console.error("Атрибут data-folder отсутствует на форме!");
+        alert("Ошибка: Не удалось определить папку проекта.");
+        return;
+    }
 
-            try {
-                // Запрос идет СТРОГО на /api.php в корне сайта
-                console.log('Данные формы:', form.dataset);
-                const response = await fetch( 'api.php', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        action: 'complete_task', // Роутер действия внутри API
-                        folder: folder,
-                        order_id: orderId,
-                        task_id: taskId,
-                        qty: qty
-                    })
-                });
+    if (isNaN(qty) || qty <= 0) {
+        alert('Укажите корректное количество для сдачи.');
+        return;
+    }
 
-                // Если сервер ответил ошибкой (например, 400), вытаскиваем текст для алерта
-                if (!response.ok) {
-                    const errData = await response.json().catch(() => ({ error: 'Критическая ошибка сервера.' }));
-                    throw new Error(errData.error || `Ошибка сервера (Код: ${response.status})`);
-                }
+    submitBtn.disabled = true;
+    const nativeText = submitBtn.innerText;
+    submitBtn.innerText = '⏳ Сохранение...';
 
-                const result = await response.json();
+    try {
+        // Запрос идет СТРОГО на /api.php в корне сайта
+        console.log('Данные формы:', form.dataset);
+        const response = await fetch( 'api.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'complete_task', // Роутер действия внутри API
+                folder: folder,
+                order_id: orderId,
+                task_id: taskId,
+                qty: qty
+            })
+        });
 
-                if (!result.success) {
-                    throw new Error(result.error || 'Ошибка записи данных.');
-                }
+        // Если сервер ответил ошибкой (например, 400), вытаскиваем текст для алерта
+        if (!response.ok) {
+            const errData = await response.json().catch(() => ({ error: 'Критическая ошибка сервера.' }));
+            throw new Error(errData.error || `Ошибка сервера (Код: ${response.status})`);
+        }
 
-                // Визуальная анимация успеха
-                submitBtn.style.backgroundColor = '#2e7d32'; 
-                submitBtn.innerText = '✓ Сдано!';
+        const result = await response.json();
 
-                const producedVal = parseFloat(result.updated_produced || 0);
-                const remainsVal = totalQty - producedVal;
+        if (!result.success) {
+            throw new Error(result.error || 'Ошибка записи данных.');
+        }
 
-                const producedTextEl = document.getElementById(`produced-text-${taskId}`);
-                const remainsTextEl = document.getElementById(`remains-text-${taskId}`);
+        // Визуальная анимация успеха
+        submitBtn.style.backgroundColor = '#2e7d32'; 
+        submitBtn.innerText = '✓ Сдано!';
+
+        const producedVal = parseFloat(result.updated_produced || 0);
+        const remainsVal = totalQty - producedVal;
+
+        const producedTextEl = document.getElementById(`produced-text-${taskId}`);
+        const remainsTextEl = document.getElementById(`remains-text-${taskId}`);
+        
+        if (producedTextEl) producedTextEl.innerText = producedVal;
+        if (remainsTextEl) remainsTextEl.innerText = remainsVal > 0 ? remainsVal : 0;
+
+        // Своё же изменение отражаем в снимке сразу, чтобы фоновый поллинг
+        // не перерисовал эту карточку зря на следующем тике
+        delete __tasksSnapshot[taskId];
+
+        // Если задача закрыта на 100%
+        if (result.status === 'COMPLETED') {
+            setTimeout(() => {
+                const card = document.getElementById(`task-card-${taskId}`);
+                if (card) card.remove(); 
                 
-                if (producedTextEl) producedTextEl.innerText = producedVal;
-                if (remainsTextEl) remainsTextEl.innerText = remainsVal > 0 ? remainsVal : 0;
-
-                // Если задача закрыта на 100%
-                if (result.status === 'COMPLETED') {
-                    setTimeout(() => {
-                        const card = document.getElementById(`task-card-${taskId}`);
-                        if (card) card.remove(); 
-                        
-                        const activeCards = document.querySelectorAll('.task-order-card');
-                        if (activeCards.length === 0) {
-                            const container = document.getElementById('tasks-container');
-                            if (container) {
-                                container.innerHTML = `<div id="no-tasks-alert" style="padding: 20px; text-align: center; color: #6e6e80; background: #101014; border-radius: 6px; border: 1px dashed #2a2a35; font-size: 0.9rem;">📭 Нет активных задач для вашего цеха.</div>`;
-                            }
-                        }
-                    }, 1000);
-                } else {
-                    // Возвращаем кнопку в исходное положение для до-сдачи
-                    setTimeout(() => {
-                        qtyInput.value = remainsVal;
-                        submitBtn.disabled = false;
-                        submitBtn.style.backgroundColor = '';
-                        submitBtn.innerText = nativeText;
-                    }, 1500);
+                const activeCards = document.querySelectorAll('.task-order-card');
+                if (activeCards.length === 0) {
+                    const container = document.getElementById('tasks-container');
+                    if (container) {
+                        container.innerHTML = `<div id="no-tasks-alert" style="padding: 20px; text-align: center; color: #6e6e80; background: #101014; border-radius: 6px; border: 1px dashed #2a2a35; font-size: 0.9rem;">📭 Нет активных задач для вашего цеха.</div>`;
+                    }
                 }
-
-            } catch (err) {
-                alert(err.message);
+            }, 1000);
+        } else {
+            // Возвращаем кнопку в исходное положение для до-сдачи
+            setTimeout(() => {
+                qtyInput.value = remainsVal;
                 submitBtn.disabled = false;
                 submitBtn.style.backgroundColor = '';
                 submitBtn.innerText = nativeText;
+            }, 1500);
+        }
+
+    } catch (err) {
+        alert(err.message);
+        submitBtn.disabled = false;
+        submitBtn.style.backgroundColor = '';
+        submitBtn.innerText = nativeText;
+    }
+});
+
+// ==========================================
+// ЖИВОЕ ОБНОВЛЕНИЕ: рендер карточки задачи на клиенте (для новых/изменившихся задач)
+// ==========================================
+function renderTaskCardJS(task) {
+    const produced = parseFloat(task.qty_produced || 0);
+    const total = parseFloat(task.qty_to_produce || 1);
+    const remains = total - produced;
+    const statusClass = String(task.status || '').toLowerCase();
+
+    let statusRu = 'В процессе';
+    if (task.status === 'READY') statusRu = 'Можно делать';
+    else if (task.status === 'WAITING') statusRu = 'Ожидает задел';
+
+    return `
+        <div class="task-order-card" id="task-card-${task.task_id}" data-order-id="${task.order_id}">
+            <div class="task-meta">
+                <div class="task-header-row">
+                    <span class="task-status-pill ${statusClass}" id="status-pill-${task.task_id}">${statusRu}</span>
+                    <strong style="color: #ff9800; font-family: monospace; font-size: 1rem;">${escapeHtmlShift(task.order_id)}</strong>
+                </div>
+                <div style="font-size: 0.95rem; font-weight: bold; margin-bottom: 6px;">
+                    <span style="color: #8a8a9a; font-weight: normal;">Оп:</span> <span style="color: #4caf50;">${escapeHtmlShift(task.operation)}</span>
+                </div>
+                <div style="font-size: 0.85rem; color: #e4e4e7; margin-bottom: 6px; line-height: 1.3;">
+                    Выпуск: <strong>[${escapeHtmlShift(task.output_item_id)}]</strong> ${escapeHtmlShift(task.output_item_name)}
+                </div>
+                <div style="font-size: 0.8rem; color: #a1a1aa; background: #202026; padding: 6px; border-radius: 4px; text-align: center;">
+                    Сделано: <strong style="color:#fff;" id="produced-text-${task.task_id}">${produced}</strong> из <strong>${total}</strong> | Осталось: <strong style="color:#4ade80;" id="remains-text-${task.task_id}">${remains}</strong>
+                </div>
+            </div>
+
+            <form class="quick-submit-form quick-ajax-form"
+                  data-folder="${escapeHtmlShift(task.folder)}"
+                  data-order-id="${escapeHtmlShift(task.order_id)}"
+                  data-task-id="${escapeHtmlShift(task.task_id)}"
+                  data-total-qty="${total}">
+                <div class="input-qty-wrapper">
+                    <span>Кол-во</span>
+                    <input type="number" class="qty-input" min="0.01" step="any" value="${remains}" required>
+                </div>
+                <button type="submit" class="btn btn-success btn-mobile-submit submit-btn">🔨 Сдать</button>
+            </form>
+        </div>`;
+}
+
+function escapeHtmlShift(string) {
+    return String(string).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+// ==========================================
+// ЖИВОЕ ОБНОВЛЕНИЕ: точечный патч списка задач цеха
+// (вызывается общим поллингом из script.js, когда сервер сообщил, что что-то поменялось)
+// ==========================================
+function pollMyTasks() {
+    const container = document.getElementById('tasks-container');
+    if (!container) return; // вкладка "Смена" не отрендерена на этой странице
+
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_my_tasks' })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) return;
+
+        const incomingIds = new Set();
+        const availableOrders = {}; // для фильтра по заказу
+
+        data.tasks.forEach(task => {
+            incomingIds.add(task.task_id);
+
+            if (!availableOrders[task.order_id]) {
+                availableOrders[task.order_id] = { name: task.product_name, count: 0 };
+            }
+            availableOrders[task.order_id].count++;
+
+            const signature = JSON.stringify(task);
+            if (__tasksSnapshot[task.task_id] === signature) {
+                return; // для этой задачи ничего не поменялось
+            }
+
+            const existingCard = document.getElementById('task-card-' + task.task_id);
+
+            if (!existingCard) {
+                // Новая задача появилась в цеху (например, предыдущий шаг цепочки дал задел)
+                const noTasksAlert = document.getElementById('no-tasks-alert');
+                if (noTasksAlert) noTasksAlert.remove();
+                container.insertAdjacentHTML('afterbegin', renderTaskCardJS(task));
+                __tasksSnapshot[task.task_id] = signature;
+                return;
+            }
+
+            // Не трогаем карточку, если пользователь прямо сейчас вводит в неё количество —
+            // попробуем обновить на следующем тике поллинга
+            const activeEl = document.activeElement;
+            if (activeEl && existingCard.contains(activeEl)) {
+                return;
+            }
+
+            existingCard.outerHTML = renderTaskCardJS(task);
+            __tasksSnapshot[task.task_id] = signature;
+        });
+
+        // Убираем карточки задач, которых больше нет (сданы полностью или ушли из цеха)
+        Object.keys(__tasksSnapshot).forEach(taskId => {
+            if (!incomingIds.has(taskId)) {
+                delete __tasksSnapshot[taskId];
+                const staleCard = document.getElementById('task-card-' + taskId);
+                if (staleCard) staleCard.remove();
             }
         });
-    });
-});
+
+        if (data.tasks.length === 0 && !document.getElementById('no-tasks-alert')) {
+            container.innerHTML = `<div id="no-tasks-alert" style="padding: 20px; text-align: center; color: #6e6e80; background: #101014; border-radius: 6px; border: 1px dashed #2a2a35; font-size: 0.9rem;">📭 Нет активных задач для вашего цеха.</div>`;
+        }
+
+        // Обновляем фильтр по заказам, сохраняя текущий выбор пользователя
+        const filterSelect = document.getElementById('order-filter-select');
+        if (filterSelect) {
+            const currentValue = filterSelect.value;
+            let optionsHtml = `<option value="all">-- Все активные заказы (${data.tasks.length}) --</option>`;
+            Object.keys(availableOrders).forEach(orderId => {
+                const info = availableOrders[orderId];
+                optionsHtml += `<option value="${orderId}">📦 ${orderId} — ${escapeHtmlShift(info.name)} [${info.count}]</option>`;
+            });
+            filterSelect.innerHTML = optionsHtml;
+
+            const stillExists = Array.from(filterSelect.options).some(o => o.value === currentValue);
+            filterSelect.value = stillExists ? currentValue : 'all';
+            filterTasksByOrder(filterSelect.value);
+        }
+    })
+    .catch(e => console.log("Фоновый поллинг задач смены: ", e));
+}
 
 // Фильтрация
 function filterTasksByOrder(selectedOrderId) {
