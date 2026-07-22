@@ -83,7 +83,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 'updated_at' => date('Y-m-d H:i:s')
             ];
         }
-        file_put_contents($currentProjectDir . '/items.json', json_encode($itemsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        json_update_locked($currentProjectDir . '/items.json', function(array &$current) use ($itemsData) {
+            return $itemsData; // конструктор всегда сохраняет полный снимок номенклатуры целиком
+        });
 
         // 2. Сохраняем технологические карты (routings.json) в подпапку
         $routingsData = [];
@@ -101,15 +103,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 }, $route['input_items'])
             ];
         }
-        file_put_contents($currentProjectDir . '/routings.json', json_encode($routingsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        json_update_locked($currentProjectDir . '/routings.json', function(array &$current) use ($routingsData) {
+            return $routingsData;
+        });
 
         // 3. Сохраняем визуальное расположение (layout.json) в подпапку
-        file_put_contents($currentProjectDir . '/layout.json', json_encode($data['layout'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        json_update_locked($currentProjectDir . '/layout.json', function(array &$current) use ($data) {
+            return $data['layout'];
+        });
 
-        // 4. Инициализируем пустой orders.json, если его еще нет
+        // 4. Инициализируем пустой orders.json, если его еще нет (атомарно, без гонки создания)
         $ordersFile = $currentProjectDir . '/orders.json';
         if (!file_exists($ordersFile)) {
-            file_put_contents($ordersFile, json_encode([], JSON_PRETTY_PRINT));
+            $fp = @fopen($ordersFile, 'x');
+            if ($fp !== false) {
+                fwrite($fp, json_encode([], JSON_PRETTY_PRINT));
+                fclose($fp);
+            }
         }
 
         echo json_encode(['status' => 'success', 'message' => 'Структура успешно изолирована и сохранена!']);
@@ -149,9 +159,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['act
     try {
         // Читаем файлы. Так как мы сохраняли их как ассоциативные массивы (ключ = ID), 
         // для JS-конструктора сбрасываем ключи через array_values, чтобы получился чистый массив [ {}, {} ]
-        $itemsData = file_exists($itemsFile) ? array_values(json_decode(file_get_contents($itemsFile), true) ?: []) : [];
-        $routingsData = file_exists($routingsFile) ? array_values(json_decode(file_get_contents($routingsFile), true) ?: []) : [];
-        $layoutData = file_exists($layoutFile) ? json_decode(file_get_contents($layoutFile), true) ?: (object)[] : (object)[];
+        $itemsData = array_values(json_read_locked($itemsFile, []));
+        $routingsData = array_values(json_read_locked($routingsFile, []));
+        $layoutData = file_exists($layoutFile) ? json_read_locked($layoutFile, (object)[]) : (object)[];
 
         echo json_encode([
             'status' => 'success',
@@ -195,15 +205,16 @@ if (!isset($_SESSION['user'])): ?>
         $new_ws = (int)$_POST['new_workshop_id'];
         if (isset($WORKSHOPS_DB[$new_ws])) {
             $_SESSION['user']['current_workshop'] = $new_ws;
-            
-            $users = load_json(USERS_FILE);
-            foreach ($users as &$u) {
-                if ($u['id'] === $_SESSION['user']['id']) {
-                    $u['current_workshop'] = $new_ws;
-                    break;
+
+            $currentUserId = $_SESSION['user']['id'];
+            json_update_locked(USERS_FILE, function(array &$users) use ($currentUserId, $new_ws) {
+                foreach ($users as &$u) {
+                    if ($u['id'] === $currentUserId) {
+                        $u['current_workshop'] = $new_ws;
+                        break;
+                    }
                 }
-            }
-            save_json(USERS_FILE, $users);
+            });
         }
         header("Location: index.php");
         exit;

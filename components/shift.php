@@ -34,7 +34,7 @@ if (is_dir($dbJsonDir)) {
         if ($dir !== '.' && $dir !== '..' && is_dir($dbJsonDir . '/' . $dir)) {
             $ordersFile = $dbJsonDir . '/' . $dir . '/orders.json';
             if (file_exists($ordersFile)) {
-                $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
+                $orders = json_read_locked($ordersFile, []);
                 foreach ($orders as $orderId => $order) {
                     $tasks = $order['tasks'] ?? [];
                     foreach ($tasks as $taskId => $task) {

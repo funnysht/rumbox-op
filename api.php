@@ -18,12 +18,10 @@ require_once __DIR__ . '/erp_core.php';
 function getWorkshopsMap() {
     $workshopsMap = [];
     $workshopsFile = __DIR__ . '/data/workshops.json';
-    if (file_exists($workshopsFile)) {
-        $workshopsData = json_decode(file_get_contents($workshopsFile), true) ?: [];
-        foreach ($workshopsData as $ws) {
-            if (isset($ws['id']) && isset($ws['name'])) {
-                $workshopsMap[$ws['id']] = $ws['name'];
-            }
+    $workshopsData = json_read_locked($workshopsFile, []);
+    foreach ($workshopsData as $ws) {
+        if (isset($ws['id']) && isset($ws['name'])) {
+            $workshopsMap[$ws['id']] = $ws['name'];
         }
     }
     return $workshopsMap;
@@ -40,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['get_order_status'])) {
         if (!file_exists($ordersFile)) {
             throw new Exception("Файл заказов проекта не найден.");
         }
-        $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
+        $orders = json_read_locked($ordersFile, []);
         if (!isset($orders[$_GET['order_id']])) {
             throw new Exception("Заказ не найден.");
         }
@@ -78,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             foreach ($savedProjects as $projectFolder) {
                 $ordersFile = $dbJsonDir . '/' . $projectFolder . '/orders.json';
                 if (file_exists($ordersFile)) {
-                    $projectOrders = json_decode(file_get_contents($ordersFile), true) ?: [];
+                    $projectOrders = json_read_locked($ordersFile, []);
                     foreach ($projectOrders as $o) {
                         $o['project_folder'] = $projectFolder;
                         $allOrders[] = $o;
@@ -130,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                     $ordersFile = $dbJsonDir . '/' . $dir . '/orders.json';
                     if (!file_exists($ordersFile)) continue;
 
-                    $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
+                    $orders = json_read_locked($ordersFile, []);
                     foreach ($orders as $orderId => $order) {
                         $tasks = $order['tasks'] ?? [];
                         foreach ($tasks as $taskId => $task) {
@@ -161,15 +159,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
 
             $itemsFile = __DIR__ . '/db_json/' . $folderName . '/items.json';
             $finished = [];
-            if (file_exists($itemsFile)) {
-                $items = json_decode(file_get_contents($itemsFile), true) ?: [];
-                foreach ($items as $item) {
-                    if (($item['type'] ?? '') === 'finished') {
-                        $finished[] = [
-                            'id' => $item['id'],
-                            'name' => $item['name']
-                        ];
-                    }
+            $items = json_read_locked($itemsFile, []);
+            foreach ($items as $item) {
+                if (($item['type'] ?? '') === 'finished') {
+                    $finished[] = [
+                        'id' => $item['id'],
+                        'name' => $item['name']
+                    ];
                 }
             }
             echo json_encode(['success' => true, 'items' => $finished]);
@@ -210,12 +206,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             $deadline = !empty($data['deadline']) ? trim($data['deadline']) : '';
             if (!empty($deadline)) {
                 $ordersFile = $projectDir . '/orders.json';
-                $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
-                if (isset($orders[$order_id])) {
-                    $orders[$order_id]['deadline'] = $deadline;
-                    file_put_contents($ordersFile, json_encode($orders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-                    $order['deadline'] = $deadline;
-                }
+                json_update_locked($ordersFile, function(array &$orders) use ($order_id, $deadline) {
+                    if (isset($orders[$order_id])) {
+                        $orders[$order_id]['deadline'] = $deadline;
+                    }
+                });
+                $order['deadline'] = $deadline;
             }
             $order['project_folder'] = $projectFolder;
 
@@ -345,11 +341,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             }
             $projectDir = __DIR__ . '/db_json/' . preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
             $core = new ProductionCore($projectDir);
-            $core->updateTaskProgress($data['order_id'], $data['task_id'], (float)$data['qty']);
-            
-            $ordersFile = $projectDir . '/orders.json';
-            $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
-            $status = $orders[$data['order_id']]['tasks'][$data['task_id']]['status'] ?? 'READY';
+            $updatedOrder = $core->updateTaskProgress($data['order_id'], $data['task_id'], (float)$data['qty']);
+            $status = $updatedOrder['tasks'][$data['task_id']]['status'] ?? 'READY';
 
             echo json_encode(['success' => true, 'status' => $status]);
             exit;
@@ -374,17 +367,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             }
             $projectDir = __DIR__ . '/db_json/' . preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
             $ordersFile = $projectDir . '/orders.json';
-            
-            if (file_exists($ordersFile)) {
-                $orders = json_decode(file_get_contents($ordersFile), true) ?: [];
-                if (isset($orders[$data['order_id']])) {
-                    unset($orders[$data['order_id']]);
-                    file_put_contents($ordersFile, json_encode($orders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-                    echo json_encode(['success' => true]);
-                    exit;
-                }
+
+            if (!file_exists($ordersFile)) {
+                throw new Exception("Заказ не найден.");
             }
-            throw new Exception("Заказ не найден.");
+
+            $orderIdToDelete = $data['order_id'];
+            $found = false;
+            json_update_locked($ordersFile, function(array &$orders) use ($orderIdToDelete, &$found) {
+                if (isset($orders[$orderIdToDelete])) {
+                    unset($orders[$orderIdToDelete]);
+                    $found = true;
+                }
+            });
+
+            if (!$found) {
+                throw new Exception("Заказ не найден.");
+            }
+            echo json_encode(['success' => true]);
+            exit;
         }
 
         throw new Exception("Неизвестное действие.");

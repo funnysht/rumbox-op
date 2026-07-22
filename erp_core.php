@@ -4,6 +4,123 @@
  * Разработано специально под структуру из множества параллельных цехов и узлов сборки.
  */
 
+// ==========================================
+// БЛОКИРОВКА ФАЙЛОВ (flock) — ОБЩИЕ ХЕЛПЕРЫ ДЛЯ ВСЕГО ПРОЕКТА
+// ==========================================
+// Проблема, которую это решает: два одновременных запроса читают JSON-файл,
+// оба меняют свою копию в памяти и оба пишут обратно — второй "затирает"
+// изменения первого (lost update). Простой flock() вокруг записи эту гонку
+// НЕ решает, так как чтение происходит ДО захвата блокировки.
+//
+// Поэтому:
+//  - json_read_locked()   — читает файл под разделяемой блокировкой (LOCK_SH).
+//                            Несколько читателей не мешают друг другу, но ждут,
+//                            если в этот момент кто-то пишет — так мы никогда
+//                            не прочитаем "недописанный" JSON.
+//  - json_update_locked() — держит ОДНУ эксклюзивную блокировку (LOCK_EX) на
+//                            всё время "прочитать → изменить → записать".
+//                            Второй параллельный вызов на этот же файл просто
+//                            подождёт (flock блокирующий), а не прочитает
+//                            устаревшие данные. Это и есть настоящая защита
+//                            от гонок и потерянных перезаписей.
+
+/**
+ * Безопасное чтение JSON-файла под разделяемой блокировкой.
+ */
+function json_read_locked(string $file, $default = []) {
+    if (!file_exists($file)) {
+        return $default;
+    }
+    $fp = @fopen($file, 'r');
+    if ($fp === false) {
+        return $default;
+    }
+    if (!flock($fp, LOCK_SH)) {
+        fclose($fp);
+        return $default;
+    }
+    try {
+        $raw = stream_get_contents($fp);
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return $default;
+        }
+        $data = json_decode($raw, true);
+        if ($data === null && $trimmed !== 'null') {
+            // Повреждённый/незавершённый JSON — не отдаём мусор наверх
+            return $default;
+        }
+        return $data === null ? $default : $data;
+    } finally {
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
+}
+
+/**
+ * Атомарное "прочитать → изменить → записать" под ОДНОЙ эксклюзивной блокировкой.
+ * $mutator принимает текущие данные ПО ССЫЛКЕ (array &$data) и меняет их на месте.
+ * Если $mutator сам что-то вернёт (не null) — это станет новыми данными файла.
+ * Если $mutator выбросит Exception — блокировка всё равно корректно снимется,
+ * а файл останется НЕТРОНУТЫМ (запись происходит только при успешном завершении).
+ *
+ * @throws Exception при ошибке блокировки, повреждённом JSON или ошибке внутри $mutator
+ */
+function json_update_locked(string $file, callable $mutator) {
+    $dir = dirname($file);
+    if (!is_dir($dir)) {
+        mkdir($dir, 0777, true);
+    }
+    if (!file_exists($file)) {
+        // Атомарное создание "если не существует" — исключает гонку при самом первом обращении
+        $createFp = @fopen($file, 'x');
+        if ($createFp !== false) {
+            fwrite($createFp, json_encode([]));
+            fclose($createFp);
+        }
+        // Если fopen('x') не удался — файл уже создан параллельным запросом, это ожидаемо
+    }
+
+    $fp = fopen($file, 'c+');
+    if ($fp === false) {
+        throw new Exception("Не удалось открыть файл для блокировки: " . basename($file));
+    }
+    if (!flock($fp, LOCK_EX)) {
+        fclose($fp);
+        throw new Exception("Не удалось получить эксклюзивную блокировку файла: " . basename($file));
+    }
+
+    try {
+        $raw = stream_get_contents($fp);
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            $current = [];
+        } else {
+            $current = json_decode($raw, true);
+            if ($current === null && $trimmed !== 'null') {
+                throw new Exception("Файл повреждён (невалидный JSON): " . basename($file));
+            }
+            if ($current === null) {
+                $current = [];
+            }
+        }
+
+        $result = $mutator($current);
+        $newData = ($result !== null) ? $result : $current;
+
+        ftruncate($fp, 0);
+        rewind($fp);
+        fwrite($fp, json_encode($newData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        fflush($fp);
+
+        return $newData;
+    } finally {
+        // Блокировка снимается ВСЕГДА — и при успехе, и при исключении внутри $mutator
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
+}
+
 class ProductionCore {
     private string $storageDir;
     private string $itemsFile;
@@ -30,64 +147,76 @@ class ProductionCore {
         }
         foreach ([$this->itemsFile, $this->routingsFile, $this->ordersFile] as $file) {
             if (!file_exists($file)) {
-                file_put_contents($file, json_encode([]));
+                // Атомарное создание "если не существует" (fopen 'x') — без гонки между
+                // параллельными первыми обращениями к ещё не существующему проекту
+                $fp = @fopen($file, 'x');
+                if ($fp !== false) {
+                    fwrite($fp, json_encode([]));
+                    fclose($fp);
+                }
             }
         }
     }
 
     private function loadData(): void {
-        $this->items = json_decode(file_get_contents($this->itemsFile), true) ?? [];
-        $this->routings = json_decode(file_get_contents($this->routingsFile), true) ?? [];
-        $this->orders = json_decode(file_get_contents($this->ordersFile), true) ?? [];
-    }
-
-    private function save(string $type): void {
-        if ($type === 'items') file_put_contents($this->itemsFile, json_encode($this->items, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-        if ($type === 'routings') file_put_contents($this->routingsFile, json_encode($this->routings, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-        if ($type === 'orders') file_put_contents($this->ordersFile, json_encode($this->orders, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        // Разделяемая блокировка на чтение — гарантирует, что мы не прочитаем
+        // файл в момент, когда другой процесс его как раз дописывает
+        $this->items = json_read_locked($this->itemsFile, []);
+        $this->routings = json_read_locked($this->routingsFile, []);
+        $this->orders = json_read_locked($this->ordersFile, []);
     }
 
     // ==========================================
     // 1. КОНСТРУКТОР НОМЕНКЛАТУРЫ
     // ==========================================
     public function setItem(string $id, string $name, string $type): void {
-        $this->items[$id] = [
+        $newItem = [
             'id' => $id,
             'name' => $name,
             'type' => $type, // 'raw', 'semi', 'finished'
             'updated_at' => date('Y-m-d H:i:s')
         ];
-        $this->save('items');
+        json_update_locked($this->itemsFile, function(array &$items) use ($id, $newItem) {
+            $items[$id] = $newItem;
+        });
+        $this->items[$id] = $newItem; // держим локальный кэш экземпляра согласованным
     }
 
     // ==========================================
     // 2. КОНСТРУКТОР ТЕХКАРТ (БЛОКИ И СТРЕЛКИ)
     // ==========================================
     public function createRouting(string $productId, string $workshop, string $operation, float $outputRatio = 1.0): void {
-        $this->routings[$productId] = [
+        $newRouting = [
             'product_id' => $productId,
             'workshop' => $workshop,
             'operation' => $operation,
             'output_ratio' => $outputRatio,
             'input_items' => []
         ];
-        $this->save('routings');
+        json_update_locked($this->routingsFile, function(array &$routings) use ($productId, $newRouting) {
+            $routings[$productId] = $newRouting;
+        });
+        $this->routings[$productId] = $newRouting;
     }
 
     public function addInputToRouting(string $productId, string $inputItemId, float $qtyPerUnit): void {
-        if (!isset($this->routings[$productId])) {
-            throw new Exception("Сначала создайте базовую техкарту для: $productId");
-        }
-        $this->routings[$productId]['input_items'] = array_filter(
-            $this->routings[$productId]['input_items'],
-            fn($item) => $item['item_id'] !== $inputItemId
-        );
-        $this->routings[$productId]['input_items'][] = [
-            'item_id' => $inputItemId,
-            'qty_per_unit' => $qtyPerUnit
-        ];
-        $this->routings[$productId]['input_items'] = array_values($this->routings[$productId]['input_items']);
-        $this->save('routings');
+        $updatedRoutings = json_update_locked($this->routingsFile, function(array &$routings) use ($productId, $inputItemId, $qtyPerUnit) {
+            // Проверяем существование техкарты по СВЕЖИМ данным под блокировкой,
+            // а не по локальному кэшу, который мог устареть
+            if (!isset($routings[$productId])) {
+                throw new Exception("Сначала создайте базовую техкарту для: $productId");
+            }
+            $routings[$productId]['input_items'] = array_filter(
+                $routings[$productId]['input_items'],
+                fn($item) => $item['item_id'] !== $inputItemId
+            );
+            $routings[$productId]['input_items'][] = [
+                'item_id' => $inputItemId,
+                'qty_per_unit' => $qtyPerUnit
+            ];
+            $routings[$productId]['input_items'] = array_values($routings[$productId]['input_items']);
+        });
+        $this->routings = $updatedRoutings;
     }
 
     // ==========================================
@@ -173,8 +302,9 @@ class ProductionCore {
                 $task['status'] = 'WAITING';
             }
         }
+        unset($task);
 
-        $this->orders[$orderId] = [
+        $newOrder = [
             'order_id' => $orderId,
             'product_id' => $productId,
             'product_name' => $this->items[$productId]['name'],
@@ -183,8 +313,14 @@ class ProductionCore {
             'tasks' => $tasks
         ];
 
-        $this->save('orders');
-        return $this->orders[$orderId];
+        // orderId генерируется через uniqid() на вызывающей стороне, коллизии практически исключены,
+        // но пишем всё равно строго под блокировкой — так же, как и все остальные операции с этим файлом
+        json_update_locked($this->ordersFile, function(array &$orders) use ($orderId, $newOrder) {
+            $orders[$orderId] = $newOrder;
+        });
+
+        $this->orders[$orderId] = $newOrder;
+        return $newOrder;
     }
 
 // ==========================================
@@ -192,113 +328,136 @@ class ProductionCore {
     // ==========================================
 
     /**
-     * Сдача количества (потоковая, с учетом задела предыдущих шагов)
+     * Сдача количества (потоковая, с учетом задела предыдущих шагов).
+     * Вся логика — от проверки задела до записи — выполняется под ОДНОЙ
+     * эксклюзивной блокировкой файла заказов, поэтому два одновременных
+     * "Сдать" по одной и той же или связанным задачам больше не могут
+     * затереть прогресс друг друга: второй запрос просто дождётся своей
+     * очереди и увидит уже обновлённые (первым запросом) данные.
      */
     public function completeTask(string $orderId, string $taskId, float $qty): array {
-        if (!isset($this->orders[$orderId])) {
-            throw new Exception("Заказ $orderId не найден.");
-        }
+        $updatedOrder = null;
 
-        $order = &$this->orders[$orderId];
+        json_update_locked($this->ordersFile, function(array &$orders) use ($orderId, $taskId, $qty, &$updatedOrder) {
+            if (!isset($orders[$orderId])) {
+                throw new Exception("Заказ $orderId не найден.");
+            }
 
-        if (!isset($order['tasks'][$taskId])) {
-            throw new Exception("Задача $taskId не существует в этом заказе.");
-        }
+            $order = &$orders[$orderId];
 
-        $task = &$order['tasks'][$taskId];
+            if (!isset($order['tasks'][$taskId])) {
+                throw new Exception("Задача $taskId не существует в этом заказе.");
+            }
 
-        if ($task['status'] !== 'READY') {
-            throw new Exception("Нельзя сдать задачу со статусом " . $task['status']);
-        }
+            $task = &$order['tasks'][$taskId];
 
-        // --- КРИТИЧЕСКИЙ ДЕФЕКТ ИСПРАВЛЕН ТУТ ---
-        // Проверяем, сколько полуфабрикатов реально доступно с предыдущих шагов
-        if (!empty($task['depends_on'])) {
-            foreach ($task['depends_on'] as $depId) {
-                $depTask = $order['tasks'][$depId];
-                
-                // Рассчитываем, сколько единиц готовой продукции (для текущего шага) обеспечивает parent-задача
-                // Нам нужно знать коэффициент пропорции.
-                // total_qty текущего инпута к qty_to_produce родителя.
-                $qtyPerUnit = 1.0;
-                foreach ($task['inputs'] as $input) {
-                    if ($input['item_id'] === $depTask['output_item_id']) {
-                        // Сколько нужно этого инпута на весь объем текущей задачи
-                        $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
-                        break;
+            if ($task['status'] !== 'READY') {
+                throw new Exception("Нельзя сдать задачу со статусом " . $task['status']);
+            }
+
+            // Проверяем, сколько полуфабрикатов реально доступно с предыдущих шагов
+            // (читаем это из $orders, то есть из самых свежих данных под блокировкой)
+            if (!empty($task['depends_on'])) {
+                foreach ($task['depends_on'] as $depId) {
+                    $depTask = $order['tasks'][$depId];
+
+                    // Рассчитываем, сколько единиц готовой продукции (для текущего шага) обеспечивает parent-задача
+                    // Нам нужно знать коэффициент пропорции.
+                    // total_qty текущего инпута к qty_to_produce родителя.
+                    $qtyPerUnit = 1.0;
+                    foreach ($task['inputs'] as $input) {
+                        if ($input['item_id'] === $depTask['output_item_id']) {
+                            // Сколько нужно этого инпута на весь объем текущей задачи
+                            $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
+                            break;
+                        }
+                    }
+
+                    $parentProduced = (float)($depTask['qty_produced'] ?? 0);
+                    $currentProduced = (float)($task['qty_produced'] ?? 0);
+
+                    // Сколько максимльно штук текущей задачи обеспечено производством родительской задачи
+                    $maxPossibleByParent = $parentProduced / $qtyPerUnit;
+
+                    // Доступный сейчас остаток задела для взятия в работу
+                    $availableBuffer = $maxPossibleByParent - $currentProduced;
+
+                    if ($qty > ($availableBuffer + 0.0001)) { // Небольшой допуск на float
+                        throw new Exception("Ошибка: Нельзя взять в работу $qty шт. Предыдущий шаг выдал задел только на " . round($availableBuffer, 2) . " шт.");
                     }
                 }
-
-                $parentProduced = (float)($depTask['qty_produced'] ?? 0);
-                $currentProduced = (float)($task['qty_produced'] ?? 0);
-                
-                // Сколько максимльно штук текущей задачи обеспечено производством родительской задачи
-                $maxPossibleByParent = $parentProduced / $qtyPerUnit;
-                
-                // Доступный сейчас остаток задела для взятия в работу
-                $availableBuffer = $maxPossibleByParent - $currentProduced;
-
-                if ($qty > ($availableBuffer + 0.0001)) { // Небольшой допуск на float
-                    throw new Exception("Ошибка: Нельзя взять в работу $qty шт. Предыдущий шаг выдал задел только на " . round($availableBuffer, 2) . " шт.");
-                }
             }
-        }
 
-        // Накапливаем прогресс сданного
-        $currentProduced = (float)($task['qty_produced'] ?? 0);
-        $task['qty_produced'] = $currentProduced + $qty;
+            // Накапливаем прогресс сданного
+            $currentProduced = (float)($task['qty_produced'] ?? 0);
+            $task['qty_produced'] = $currentProduced + $qty;
 
-        // Если план закрыт полностью — переводим в COMPLETED
-        if ($task['qty_produced'] >= $task['qty_to_produce'] - 0.0001) {
-            $task['status'] = 'COMPLETED';
-        }
+            // Если план закрыт полностью — переводим в COMPLETED
+            if ($task['qty_produced'] >= $task['qty_to_produce'] - 0.0001) {
+                $task['status'] = 'COMPLETED';
+            }
 
-        // Пересчитываем статусы для следующих шагов, открывая им возможность частичной сдачи
-        $this->recalculateGraphStatuses($order);
+            // Пересчитываем статусы для следующих шагов, открывая им возможность частичной сдачи
+            $this->recalculateGraphStatuses($order);
 
-        $this->save('orders');
-        return $order;
+            $updatedOrder = $order;
+        });
+
+        $this->orders[$orderId] = $updatedOrder; // держим локальный кэш экземпляра согласованным
+        return $updatedOrder;
     }
+
     /**
      * Прямая корректировка сданного количества из модалки
      */
-public function updateTaskProgress(string $orderId, string $taskId, float $qty): array {
-    if (!isset($this->orders[$orderId])) {
-        throw new Exception("Заказ $orderId не найден.");
-    }
-    $order = &$this->orders[$orderId];
-    if (!isset($order['tasks'][$taskId])) {
-        throw new Exception("Задача $taskId не существует.");
-    }
+    public function updateTaskProgress(string $orderId, string $taskId, float $qty): array {
+        $updatedOrder = null;
 
-    $task = &$order['tasks'][$taskId];
-    $task['qty_produced'] = max(0.0, $qty);
+        json_update_locked($this->ordersFile, function(array &$orders) use ($orderId, $taskId, $qty, &$updatedOrder) {
+            if (!isset($orders[$orderId])) {
+                throw new Exception("Заказ $orderId не найден.");
+            }
+            $order = &$orders[$orderId];
+            if (!isset($order['tasks'][$taskId])) {
+                throw new Exception("Задача $taskId не существует.");
+            }
 
-    // Никаких ручных назначений READY/COMPLETED здесь!
-    // Просто сбрасываем статус в дефолт, перерасчет сделает всё сам
-    $task['status'] = 'WAITING'; 
+            $order['tasks'][$taskId]['qty_produced'] = max(0.0, $qty);
 
-    $this->recalculateGraphStatuses($order);
-    $this->save('orders');
-    return $order;
-}
+            // Никаких ручных назначений READY/COMPLETED здесь!
+            // Просто сбрасываем статус в дефолт, перерасчет сделает всё сам
+            $order['tasks'][$taskId]['status'] = 'WAITING';
 
-public function resetTaskStatus(string $orderId, string $taskId): array {
-    if (!isset($this->orders[$orderId])) {
-        throw new Exception("Заказ $orderId не найден.");
-    }
-    $order = &$this->orders[$orderId];
-    if (!isset($order['tasks'][$taskId])) {
-        throw new Exception("Задача $taskId не существует.");
+            $this->recalculateGraphStatuses($order);
+            $updatedOrder = $order;
+        });
+
+        $this->orders[$orderId] = $updatedOrder;
+        return $updatedOrder;
     }
 
-    $order['tasks'][$taskId]['qty_produced'] = 0.0;
-    $order['tasks'][$taskId]['status'] = 'WAITING'; // Сброс в исходное состояние
-    
-    $this->recalculateGraphStatuses($order);
-    $this->save('orders');
-    return $order;
-}
+    public function resetTaskStatus(string $orderId, string $taskId): array {
+        $updatedOrder = null;
+
+        json_update_locked($this->ordersFile, function(array &$orders) use ($orderId, $taskId, &$updatedOrder) {
+            if (!isset($orders[$orderId])) {
+                throw new Exception("Заказ $orderId не найден.");
+            }
+            $order = &$orders[$orderId];
+            if (!isset($order['tasks'][$taskId])) {
+                throw new Exception("Задача $taskId не существует.");
+            }
+
+            $order['tasks'][$taskId]['qty_produced'] = 0.0;
+            $order['tasks'][$taskId]['status'] = 'WAITING'; // Сброс в исходное состояние
+
+            $this->recalculateGraphStatuses($order);
+            $updatedOrder = $order;
+        });
+
+        $this->orders[$orderId] = $updatedOrder;
+        return $updatedOrder;
+    }
 
 /**
      * Вспомогательный метод потокового пересчета статусов графа

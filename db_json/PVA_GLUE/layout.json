@@ -1,0 +1,30 @@
+{
+    "raw_paperA4": {
+        "x": 66,
+        "y": 131
+    },
+    "laser_sticker": {
+        "x": 320,
+        "y": 130
+    },
+    "assembly_sticker": {
+        "x": 576,
+        "y": 130
+    },
+    "raw_bottle15": {
+        "x": 314,
+        "y": 236
+    },
+    "assembly_bottle_glue": {
+        "x": 584,
+        "y": 276
+    },
+    "raw_glue": {
+        "x": 313,
+        "y": 330
+    },
+    "fg_glue_PVA": {
+        "x": 866,
+        "y": 198
+    }
+}

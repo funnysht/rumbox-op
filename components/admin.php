@@ -187,7 +187,7 @@ $time_block = floor(time() / 32400);
                     <?php foreach ($users as $u): ?>
                     <tr>
                         <td style="font-size: 1.3rem;"><?php echo htmlspecialchars($u['avatar'] ?? '👤'); ?></td>
-                        <td><strong><?php echo htmlspecialchars($u['name']); ?></strong> <span style="font-size:11px; color:var(--text-muted);">(Pass: <?php echo htmlspecialchars($u['password']); ?>)</span></td>
+                        <td><strong><?php echo htmlspecialchars($u['name']); ?></strong></td>
                         <td>
                             <span class="badge <?php echo ($u['role'] ?? 'worker') === 'admin' ? 'danger' : 'good'; ?>">
                                 <?php echo ($u['role'] ?? 'worker') === 'admin' ? 'Администратор' : 'Рабочий'; ?>

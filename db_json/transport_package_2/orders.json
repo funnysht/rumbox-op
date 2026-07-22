@@ -143,10 +143,10 @@
                 "output_item_id": "raw_penoplast_2",
                 "output_item_name": "Пенопласт 20мм (сырой)",
                 "qty_to_produce": 22,
-                "qty_produced": 11,
+                "qty_produced": 27,
                 "depends_on": [],
                 "inputs": [],
-                "status": "READY"
+                "status": "COMPLETED"
             },
             "TASK_ASSEMBLY_PENOPL3_1": {
                 "task_id": "TASK_ASSEMBLY_PENOPL3_1",
@@ -307,7 +307,7 @@
                 "output_item_id": "laser_penopl1",
                 "output_item_name": "PSPENOPL1 (Резка)",
                 "qty_to_produce": 10,
-                "qty_produced": 6,
+                "qty_produced": 10,
                 "depends_on": [
                     "TASK_RAW_PENOPLAST_1_1"
                 ],
@@ -318,7 +318,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "COMPLETED"
             },
             "TASK_RAW_PENOPLAST_1_1": {
                 "task_id": "TASK_RAW_PENOPLAST_1_1",
@@ -443,7 +443,7 @@
                 "output_item_id": "assembly_piratbox",
                 "output_item_name": "Коробка пиратский корабль (Сборка)",
                 "qty_to_produce": 10,
-                "qty_produced": 0,
+                "qty_produced": 10,
                 "depends_on": [
                     "TASK_RAW_PIRATBOX_1"
                 ],
@@ -454,7 +454,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "COMPLETED"
             },
             "TASK_RAW_PIRATBOX_1": {
                 "task_id": "TASK_RAW_PIRATBOX_1",

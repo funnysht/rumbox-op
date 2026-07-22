@@ -27,10 +27,8 @@ $activeFolder = $_SESSION['active_project_folder'] ?? ($savedProjects[0] ?? '');
 $finished_items = [];
 if (!empty($activeFolder)) {
     $itemsFile = $dbJsonDir . '/' . $activeFolder . '/items.json';
-    if (file_exists($itemsFile)) {
-        $items = json_decode(file_get_contents($itemsFile), true) ?: [];
-        $finished_items = array_filter($items, fn($i) => ($i['type'] ?? '') === 'finished');
-    }
+    $items = json_read_locked($itemsFile, []);
+    $finished_items = array_filter($items, fn($i) => ($i['type'] ?? '') === 'finished');
 }
 ?>
 
