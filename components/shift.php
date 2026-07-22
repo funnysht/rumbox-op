@@ -311,19 +311,20 @@ $my_active_tasks = array_reverse($my_active_tasks);
                             </div>
                         </div>
 
-                        <!-- Асинхронная форма -->
-                        <form class="quick-submit-form quick-ajax-form" 
-                        	  data-folder="<?php echo htmlspecialchars($task['folder']); ?>" 
-                              data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>" 
-                              data-task-id="<?php echo htmlspecialchars($task['task_id']); ?>"
-                              data-total-qty="<?php echo $total; ?>">
-                            
-                            <div class="input-qty-wrapper">
-                                <span>Кол-во</span>
-                                <input type="number" class="qty-input" min="0.01" step="any" value="<?php echo $remains; ?>" required>
-                            </div>
-                            <button type="submit" class="btn btn-success btn-mobile-submit submit-btn">🔨 Сдать</button>
-                        </form>
+						<!-- Асинхронная форма -->
+						<form class="quick-submit-form quick-ajax-form" 
+      						data-folder="<?php echo htmlspecialchars($task['folder']); ?>" 
+      						data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>" 
+      						data-task-id="<?php echo htmlspecialchars($task['task_id']); ?>"
+      						data-total-qty="<?php echo $total; ?>"
+      						data-remains="<?php echo $remains; ?>">
+    
+    						<div class="input-qty-wrapper" style="grid-column: span 2;">
+        						<span>Сдаю годных (остаток: <?php echo $remains; ?>)</span>
+        						<input type="number" class="qty-input" min="0" max="<?php echo $remains; ?>" step="any" value="<?php echo $remains; ?>" required style="font-size: 1.2rem; padding: 14px;">
+    						</div>
+    					<button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2;">🔨 Сдать</button>
+						</form>
                     </div>
                 <?php endforeach; ?>
 
@@ -443,14 +444,12 @@ document.addEventListener('submit', async (e) => {
     if (!form) return;
     e.preventDefault();
 
-    const submitBtn = form.querySelector('.submit-btn');
     const qtyInput = form.querySelector('.qty-input');
-
     const orderId = form.dataset.orderId;
     const taskId = form.dataset.taskId;
-    const totalQty = parseFloat(form.dataset.totalQty || 0);
     const folder = form.dataset.folder;
-    const qty = parseFloat(qtyInput.value);
+    const remains = parseFloat(form.dataset.remains || qtyInput.max || 0);
+    const qtyGood = parseFloat(qtyInput.value);
 
     if (!folder) {
         console.error("Атрибут data-folder отсутствует на форме!");
@@ -458,19 +457,44 @@ document.addEventListener('submit', async (e) => {
         return;
     }
 
-    if (isNaN(qty) || qty <= 0) {
-        alert('Укажите корректное количество для сдачи.');
+    if (isNaN(qtyGood) || qtyGood < 0) {
+        alert('Укажите корректное количество.');
         return;
     }
+
+    if (qtyGood > remains) {
+        alert('Нельзя сдать больше, чем осталось по задаче (' + remains + ').');
+        return;
+    }
+
+    // Передаем расчетные параметры в функцию проверки несовпадений/брака
+    // (qtyTaken здесь эквивалентен доступному остатку / плану на итерацию)
+    checkQtyMismatchAndSubmit({
+        folder, 
+        orderId, 
+        taskId, 
+        qtyGood, 
+        qtyTaken: remains, // Базовый объем для вычисления дельты брака
+        onNormalSubmit: (finalQtyGood) => performShiftSubmit(form, finalQtyGood),
+        refresh: () => { if (typeof pollMyTasks === 'function') pollMyTasks(); }
+    });
+});
+
+async function performShiftSubmit(form, qty) {
+    const submitBtn = form.querySelector('.submit-btn');
+    const qtyInput = form.querySelector('.qty-input');
+    const qtyTakenInput = form.querySelector('.qty-taken-input');
+    const orderId = form.dataset.orderId;
+    const taskId = form.dataset.taskId;
+    const totalQty = parseFloat(form.dataset.totalQty || 0);
+    const folder = form.dataset.folder;
 
     submitBtn.disabled = true;
     const nativeText = submitBtn.innerText;
     submitBtn.innerText = '⏳ Сохранение...';
 
     try {
-        // Запрос идет СТРОГО на /api.php в корне сайта
-        console.log('Данные формы:', form.dataset);
-        const response = await fetch( 'api.php', {
+        const response = await fetch('api.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -525,10 +549,15 @@ document.addEventListener('submit', async (e) => {
                     }
                 }
             }, 1000);
-        } else {
+		} else {
             // Возвращаем кнопку в исходное положение для до-сдачи
             setTimeout(() => {
+                form.dataset.remains = remainsVal; // обновляем дата-атрибут остатка
+                qtyInput.max = remainsVal;
                 qtyInput.value = remainsVal;
+                const wrapperSpan = qtyInput.previousElementSibling;
+                if (wrapperSpan) wrapperSpan.innerText = `Сдаю годных (остаток: ${remainsVal})`;
+                
                 submitBtn.disabled = false;
                 submitBtn.style.backgroundColor = '';
                 submitBtn.innerText = nativeText;
@@ -541,7 +570,7 @@ document.addEventListener('submit', async (e) => {
         submitBtn.style.backgroundColor = '';
         submitBtn.innerText = nativeText;
     }
-});
+}
 
 // ==========================================
 // ЖИВОЕ ОБНОВЛЕНИЕ: рендер карточки задачи на клиенте (для новых/изменившихся задач)
@@ -578,12 +607,13 @@ function renderTaskCardJS(task) {
                   data-folder="${escapeHtmlShift(task.folder)}"
                   data-order-id="${escapeHtmlShift(task.order_id)}"
                   data-task-id="${escapeHtmlShift(task.task_id)}"
-                  data-total-qty="${total}">
-                <div class="input-qty-wrapper">
-                    <span>Кол-во</span>
-                    <input type="number" class="qty-input" min="0.01" step="any" value="${remains}" required>
+                  data-total-qty="${total}"
+                  data-remains="${remains}">
+                <div class="input-qty-wrapper" style="grid-column: span 2;">
+                    <span>Сдаю годных (остаток: ${remains})</span>
+                    <input type="number" class="qty-input" min="0" max="${remains}" step="any" value="${remains}" required style="font-size: 1.2rem; padding: 14px;">
                 </div>
-                <button type="submit" class="btn btn-success btn-mobile-submit submit-btn">🔨 Сдать</button>
+                <button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2;">🔨 Сдать</button>
             </form>
         </div>`;
 }

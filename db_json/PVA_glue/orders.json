@@ -134,10 +134,10 @@
                 "output_item_id": "raw_glue",
                 "output_item_name": "Клей \"ПВА\"",
                 "qty_to_produce": 1800,
-                "qty_produced": 1500,
+                "qty_produced": 1800,
                 "depends_on": [],
                 "inputs": [],
-                "status": "READY"
+                "status": "COMPLETED"
             }
         },
         "deadline": "2026-07-25"

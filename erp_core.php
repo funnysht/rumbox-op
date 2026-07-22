@@ -255,6 +255,7 @@ class ProductionCore {
             'output_item_name' => $itemMeta ? $itemMeta['name'] : $itemId,
             'qty_to_produce' => $neededQty,
             'qty_produced' => 0.0, // Инициализируем прогресс нулем, чтобы UI не ругался на отсутствие ключа
+            'output_ratio' => $route['output_ratio'] ?? 1.0, // На будущее: сколько выходных единиц даёт 1 операция
             'depends_on' => [], // Сюда сложим ID задач, которые должны выполниться ДО этой
             'inputs' => []
         ];
@@ -405,6 +406,116 @@ class ProductionCore {
 
         $this->orders[$orderId] = $updatedOrder; // держим локальный кэш экземпляра согласованным
         return $updatedOrder;
+    }
+
+    /**
+     * ==========================================
+     * УЧЁТ БРАКА
+     * ==========================================
+     * Сдача с учётом брака: работник сообщает "взято в работу" (qtyGood + totalDefectQty)
+     * и "сдано годных" (qtyGood). Годное количество засчитывается в задачу как обычно.
+     * Браковое количество НЕ засчитывается в прогресс текущей задачи и рекурсивно
+     * откатывается вверх по всей цепочке зависимостей: у родительских задач (и их
+     * родителей — до самого верха графа) уменьшается qty_produced на пропорциональную
+     * величину, статусы пересчитываются заново — по сути, недостающее "возвращается"
+     * в те цеха, чтобы они увидели непокрытый план и переделали материал.
+     *
+     * Сама запись о причинах брака (текст, фото, кто ввёл) в этот метод не входит —
+     * это ответственность api.php (файл defects.json ведётся отдельно от orders.json,
+     * своей собственной блокировкой). Здесь только правится граф заказа.
+     */
+    public function submitTaskWithDefects(string $orderId, string $taskId, float $qtyGood, float $totalDefectQty): array {
+        $updatedOrder = null;
+
+        json_update_locked($this->ordersFile, function(array &$orders) use ($orderId, $taskId, $qtyGood, $totalDefectQty, &$updatedOrder) {
+            if (!isset($orders[$orderId])) {
+                throw new Exception("Заказ $orderId не найден.");
+            }
+            $order = &$orders[$orderId];
+            if (!isset($order['tasks'][$taskId])) {
+                throw new Exception("Задача $taskId не существует в этом заказе.");
+            }
+            $task = &$order['tasks'][$taskId];
+            if ($task['status'] !== 'READY') {
+                throw new Exception("Нельзя сдать задачу со статусом " . $task['status']);
+            }
+
+            $totalTaken = $qtyGood + $totalDefectQty;
+
+            // Проверяем задел у родителей на ПОЛНОЕ взятое количество (годное + брак) —
+            // брак тоже реально потребляет материал предыдущего шага, а не только годное
+            if (!empty($task['depends_on'])) {
+                foreach ($task['depends_on'] as $depId) {
+                    $depTask = $order['tasks'][$depId];
+                    $qtyPerUnit = 1.0;
+                    foreach ($task['inputs'] as $input) {
+                        if ($input['item_id'] === $depTask['output_item_id']) {
+                            $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
+                            break;
+                        }
+                    }
+                    $parentProduced = (float)($depTask['qty_produced'] ?? 0);
+                    $currentProduced = (float)($task['qty_produced'] ?? 0);
+                    $maxPossibleByParent = $parentProduced / $qtyPerUnit;
+                    $availableBuffer = $maxPossibleByParent - $currentProduced;
+
+                    if ($totalTaken > ($availableBuffer + 0.0001)) {
+                        throw new Exception("Ошибка: Нельзя взять в работу $totalTaken шт. Предыдущий шаг выдал задел только на " . round($availableBuffer, 2) . " шт.");
+                    }
+                }
+            }
+
+            // Годное — засчитываем в прогресс задачи, как в обычной сдаче
+            $currentProduced = (float)($task['qty_produced'] ?? 0);
+            $task['qty_produced'] = $currentProduced + $qtyGood;
+            if ($task['qty_produced'] >= $task['qty_to_produce'] - 0.0001) {
+                $task['status'] = 'COMPLETED';
+            }
+
+            // Брак — откатываем наверх по цепочке зависимостей
+            if ($totalDefectQty > 0.0001) {
+                $this->rollbackUpstream($order, $taskId, $totalDefectQty);
+            }
+
+            $this->recalculateGraphStatuses($order);
+            $updatedOrder = $order;
+        });
+
+        $this->orders[$orderId] = $updatedOrder;
+        return $updatedOrder;
+    }
+
+    /**
+     * Рекурсивно откатывает qty_produced у родительских задач (и их родителей — вверх по
+     * всей цепочке) на величину, пропорциональную браку текущей задачи. На каждом уровне
+     * количество пересчитывается через те же qty_per_unit-коэффициенты, что используются
+     * везде в графе (buildParallelGraph / completeTask), так что откат симметричен тому,
+     * как считается доступный задел.
+     */
+    private function rollbackUpstream(array &$order, string $taskId, float $qty): void {
+        $task = $order['tasks'][$taskId];
+        if (empty($task['depends_on'])) {
+            return;
+        }
+        foreach ($task['depends_on'] as $depId) {
+            if (!isset($order['tasks'][$depId])) {
+                continue;
+            }
+
+            $qtyPerUnit = 1.0;
+            foreach ($task['inputs'] as $input) {
+                if ($input['item_id'] === $order['tasks'][$depId]['output_item_id']) {
+                    $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
+                    break;
+                }
+            }
+
+            $depQty = $qty * $qtyPerUnit;
+            $order['tasks'][$depId]['qty_produced'] = max(0.0, (float)($order['tasks'][$depId]['qty_produced'] ?? 0) - $depQty);
+
+            // Поднимаемся ещё на уровень выше — тем же количеством, но уже в единицах родительской задачи
+            $this->rollbackUpstream($order, $depId, $depQty);
+        }
     }
 
     /**

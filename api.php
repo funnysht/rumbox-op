@@ -12,6 +12,7 @@ if (!isset($_SESSION['user'])) {
     exit;
 }
 
+require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/erp_core.php';
 
 // Функция-хелпер для получения карты цехов
@@ -25,6 +26,44 @@ function getWorkshopsMap() {
         }
     }
     return $workshopsMap;
+}
+
+// --- ЗАГРУЗКА ФОТО К СТРОКЕ БРАКА (multipart/form-data, отдельная ветка ДО JSON-гейта) ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'upload_defect_photo') {
+    try {
+        if (empty($_FILES['photo']) || $_FILES['photo']['error'] !== UPLOAD_ERR_OK) {
+            throw new Exception("Файл фото не получен.");
+        }
+        $allowedExt = ['jpg', 'jpeg', 'png', 'webp', 'heic'];
+        $origName = $_FILES['photo']['name'];
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if (!in_array($ext, $allowedExt, true)) {
+            throw new Exception("Недопустимый формат файла. Разрешены: " . implode(', ', $allowedExt));
+        }
+        // 10 МБ — разумный потолок для фото с телефона
+        if ($_FILES['photo']['size'] > 10 * 1024 * 1024) {
+            throw new Exception("Файл слишком большой (максимум 10 МБ).");
+        }
+
+        $uploadDir = __DIR__ . '/uploads/defects';
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0777, true);
+        }
+
+        $safeName = date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+        $destPath = $uploadDir . '/' . $safeName;
+
+        if (!move_uploaded_file($_FILES['photo']['tmp_name'], $destPath)) {
+            throw new Exception("Не удалось сохранить файл на сервере.");
+        }
+
+        echo json_encode(['success' => true, 'photo_path' => 'uploads/defects/' . $safeName]);
+        exit;
+    } catch (Exception $e) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+        exit;
+    }
 }
 
 // --- ОБРАБОТКА GET-ЗАПРОСОВ ---
@@ -191,6 +230,82 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             exit;
         }
 
+        // 1б. Сдача с браком: часть "взятого" не превратилась в годное — учитываем и откатываем граф
+        if ($action === 'complete_task_with_defects') {
+            if (empty($data['order_id']) || empty($data['task_id']) || empty($data['folder']) || !isset($data['qty_good']) || empty($data['defects']) || !is_array($data['defects'])) {
+                throw new Exception("Не переданы обязательные параметры для оформления брака.");
+            }
+
+            $folder = preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $projectDir = __DIR__ . '/db_json/' . $folder;
+            $orderId = $data['order_id'];
+            $taskId = $data['task_id'];
+            $qtyGood = (float)$data['qty_good'];
+
+            $defectLines = [];
+            $totalDefectQty = 0.0;
+            foreach ($data['defects'] as $line) {
+                $lineQty = (float)($line['qty'] ?? 0);
+                $reason = trim((string)($line['reason'] ?? ''));
+                if ($lineQty <= 0 || $reason === '') {
+                    throw new Exception("У каждой строки брака должны быть количество и причина.");
+                }
+                $defectLines[] = [
+                    'qty' => $lineQty,
+                    'reason' => $reason,
+                    'photo' => !empty($line['photo']) ? (string)$line['photo'] : null
+                ];
+                $totalDefectQty += $lineQty;
+            }
+
+            $core = new ProductionCore($projectDir);
+            $updatedOrder = $core->submitTaskWithDefects($orderId, $taskId, $qtyGood, $totalDefectQty);
+            $currentTask = $updatedOrder['tasks'][$taskId];
+
+            // Записи в журнал брака — отдельный файл, отдельная блокировка, одной операцией на все строки
+            $reporter = [
+                'name' => $_SESSION['user']['name'] ?? 'Неизвестный',
+                'workshop' => (int)($_SESSION['user']['current_workshop'] ?? 0)
+            ];
+            update_json_locked(DEFECTS_FILE, function(array &$defects) use ($defectLines, $folder, $orderId, $taskId, $currentTask, $reporter) {
+                foreach ($defectLines as $line) {
+                    $defects[] = [
+                        'id' => 'DEF-' . strtoupper(uniqid()),
+                        'folder' => $folder,
+                        'order_id' => $orderId,
+                        'task_id' => $taskId,
+                        'item_name' => $currentTask['output_item_name'] ?? ($currentTask['output_item_id'] ?? ''),
+                        'qty' => $line['qty'],
+                        'reason' => $line['reason'],
+                        'photo' => $line['photo'],
+                        'reported_by_name' => $reporter['name'],
+                        'reported_by_workshop' => $reporter['workshop'],
+                        'created_at' => date('Y-m-d H:i:s')
+                    ];
+                }
+            });
+
+            echo json_encode([
+                'success' => true,
+                'updated_produced' => $currentTask['qty_produced'],
+                'status' => $currentTask['status']
+            ]);
+            exit;
+        }
+
+        // 1в. Список уже использованных причин брака — для datalist-автодополнения на клиенте
+        if ($action === 'get_defect_reasons') {
+            $defects = json_read_locked(DEFECTS_FILE, []);
+            $reasons = [];
+            foreach ($defects as $d) {
+                if (!empty($d['reason']) && !in_array($d['reason'], $reasons, true)) {
+                    $reasons[] = $d['reason'];
+                }
+            }
+            echo json_encode(['success' => true, 'reasons' => $reasons]);
+            exit;
+        }
+
         // 2. Создание нового заказа
         if ($action === 'create_order') {
             if (empty($data['folder']) || empty($data['product_id']) || empty($data['quantity'])) {
@@ -305,12 +420,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
 
                                 <div class="quick-action-container">
                                     <?php if ($task['status'] === 'READY'): ?>
-                                        <div style="display: flex; gap: 8px; margin: 5px 0 0 0;">
-                                            <input type="number" id="quick-qty-<?php echo $task['task_id']; ?>" 
-                                                   value="<?php echo $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); ?>" 
-                                                   min="0.1" step="any" required 
-                                                   style="flex: 1; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center;">
-                                            
+                                        <div style="display: flex; gap: 6px; margin: 5px 0 0 0; align-items: flex-end;">
+                                            <div style="flex: 1;">
+                                                <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Взято</label>
+                                                <input type="number" id="quick-taken-<?php echo $task['task_id']; ?>"
+                                                       value="<?php echo $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); ?>"
+                                                       min="0.1" step="any" required
+                                                       style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
+                                            </div>
+                                            <div style="flex: 1;">
+                                                <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю</label>
+                                                <input type="number" id="quick-qty-<?php echo $task['task_id']; ?>" 
+                                                       value="<?php echo $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); ?>" 
+                                                       min="0" step="any" required 
+                                                       style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
+                                            </div>
                                             <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;"
                                                     onclick="submitTaskQuick('<?php echo htmlspecialchars($order['project_folder']); ?>', '<?php echo htmlspecialchars($order['order_id']); ?>', '<?php echo htmlspecialchars($task['task_id']); ?>')">
                                                 Сдать

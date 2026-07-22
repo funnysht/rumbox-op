@@ -468,8 +468,15 @@ function renderOrderCardJS(order, workshopsMap) {
         if (task.status === 'READY') {
             let remain = task.qty_to_produce - qtyProduced;
             quickAction = `
-                <div style="display: flex; gap: 8px; margin: 5px 0 0 0;">
-                    <input type="number" id="quick-qty-${task.task_id}" value="${remain}" min="0.1" step="any" required style="flex: 1; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center;">
+                <div style="display: flex; gap: 6px; margin: 5px 0 0 0; align-items: flex-end;">
+                    <div style="flex: 1;">
+                        <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Взято</label>
+                        <input type="number" id="quick-taken-${task.task_id}" value="${remain}" min="0.1" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
+                    </div>
+                    <div style="flex: 1;">
+                        <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю</label>
+                        <input type="number" id="quick-qty-${task.task_id}" value="${remain}" min="0" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
+                    </div>
                     <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;" onclick="submitTaskQuick('${escapeHtml(order.project_folder)}', '${escapeHtml(order.order_id)}', '${escapeHtml(task.task_id)}')">Сдать</button>
                 </div>`;
         }
@@ -625,8 +632,23 @@ function submitNewOrderAjax() {
 
 function submitTaskQuick(folder, orderId, taskId) {
     const qtyInput = document.getElementById('quick-qty-' + taskId);
-    const qty = parseFloat(qtyInput.value);
-    
+    const takenInput = document.getElementById('quick-taken-' + taskId);
+    const qtyGood = parseFloat(qtyInput.value);
+    const qtyTaken = parseFloat(takenInput.value);
+
+    if (isNaN(qtyGood) || qtyGood < 0 || isNaN(qtyTaken) || qtyTaken <= 0) {
+        alert('Укажите корректные количества.');
+        return;
+    }
+
+    checkQtyMismatchAndSubmit({
+        folder, orderId, taskId, qtyGood, qtyTaken,
+        onNormalSubmit: (finalQtyGood) => performOrdersQuickSubmit(folder, orderId, taskId, finalQtyGood),
+        refresh: () => { if (typeof pollGlobalOrders === 'function') pollGlobalOrders(); }
+    });
+}
+
+function performOrdersQuickSubmit(folder, orderId, taskId, qty) {
     fetch('api.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -738,8 +760,15 @@ function refreshOrderChainStructure(folder, orderId) {
                     if(quickContainer && t.status === 'READY' && !quickContainer.querySelector('input')) {
                         const rem = t.qty_to_produce - (t.qty_produced || 0);
                         quickContainer.innerHTML = `
-                            <div style="display: flex; gap: 8px; margin: 5px 0 0 0;">
-                                <input type="number" id="quick-qty-${taskId}" value="${rem}" min="0.1" step="any" required style="flex: 1; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center;">
+                            <div style="display: flex; gap: 6px; margin: 5px 0 0 0; align-items: flex-end;">
+                                <div style="flex: 1;">
+                                    <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Взято</label>
+                                    <input type="number" id="quick-taken-${taskId}" value="${rem}" min="0.1" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
+                                </div>
+                                <div style="flex: 1;">
+                                    <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю</label>
+                                    <input type="number" id="quick-qty-${taskId}" value="${rem}" min="0" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
+                                </div>
                                 <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;" onclick="submitTaskQuick('${folder}', '${orderId}', '${taskId}')">Сдать</button>
                             </div>`;
                     }

@@ -287,7 +287,7 @@
                 "output_item_id": "assembly_penopl1",
                 "output_item_name": "PSPENOPL1 (Сборка)",
                 "qty_to_produce": 10,
-                "qty_produced": 0,
+                "qty_produced": 6,
                 "depends_on": [
                     "TASK_LASER_PENOPL1_4"
                 ],
@@ -298,7 +298,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "WAITING"
             },
             "TASK_LASER_PENOPL1_4": {
                 "task_id": "TASK_LASER_PENOPL1_4",
@@ -307,7 +307,7 @@
                 "output_item_id": "laser_penopl1",
                 "output_item_name": "PSPENOPL1 (Резка)",
                 "qty_to_produce": 10,
-                "qty_produced": 10,
+                "qty_produced": 6,
                 "depends_on": [
                     "TASK_RAW_PENOPLAST_1_1"
                 ],
@@ -318,7 +318,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "COMPLETED"
+                "status": "WAITING"
             },
             "TASK_RAW_PENOPLAST_1_1": {
                 "task_id": "TASK_RAW_PENOPLAST_1_1",
@@ -327,10 +327,10 @@
                 "output_item_id": "raw_penoplast_1",
                 "output_item_name": "Пенопласт 20мм (сырой)",
                 "qty_to_produce": 10,
-                "qty_produced": 10,
+                "qty_produced": 6,
                 "depends_on": [],
                 "inputs": [],
-                "status": "COMPLETED"
+                "status": "READY"
             },
             "TASK_ASSEMBLY_PENOPL2_1": {
                 "task_id": "TASK_ASSEMBLY_PENOPL2_1",
