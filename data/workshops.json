@@ -27,11 +27,16 @@
   {
   	"id": "6",
   	"name": "Печать",
-  	"db": "data/raw_warehouse.json"
+  	"db": "data/raw_print.json"
   },
   {
     "id": "7",
     "name": "Склад Готовой Продукции",
     "db": "data/fg_warehouse.json"
+  },
+  {
+    "id": "8",
+    "name": "Изолятор брака",
+    "db": "data/defects.json"
   }
 ]

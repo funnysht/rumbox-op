@@ -313,7 +313,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
 
 						<!-- Асинхронная форма -->
 						<form class="quick-submit-form quick-ajax-form" 
-      						data-folder="<?php echo htmlspecialchars($task['folder']); ?>" 
+     						data-folder="<?php echo htmlspecialchars($task['folder']); ?>" 
       						data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>" 
       						data-task-id="<?php echo htmlspecialchars($task['task_id']); ?>"
       						data-total-qty="<?php echo $total; ?>"
@@ -323,7 +323,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
         						<span>Сдаю годных (остаток: <?php echo $remains; ?>)</span>
         						<input type="number" class="qty-input" min="0" max="<?php echo $remains; ?>" step="any" value="<?php echo $remains; ?>" required style="font-size: 1.2rem; padding: 14px;">
     						</div>
-    					<button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2;">🔨 Сдать</button>
+    						<button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2;">🔨 Сдать</button>
 						</form>
                     </div>
                 <?php endforeach; ?>

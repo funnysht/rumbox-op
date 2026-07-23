@@ -318,7 +318,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "READY"
             },
             "TASK_RAW_PENOPLAST_1_1": {
                 "task_id": "TASK_RAW_PENOPLAST_1_1",
@@ -327,10 +327,10 @@
                 "output_item_id": "raw_penoplast_1",
                 "output_item_name": "Пенопласт 20мм (сырой)",
                 "qty_to_produce": 10,
-                "qty_produced": 6,
+                "qty_produced": 10,
                 "depends_on": [],
                 "inputs": [],
-                "status": "READY"
+                "status": "COMPLETED"
             },
             "TASK_ASSEMBLY_PENOPL2_1": {
                 "task_id": "TASK_ASSEMBLY_PENOPL2_1",

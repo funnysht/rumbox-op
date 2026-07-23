@@ -1,10 +1,10 @@
 {
-    "ORD-6A607EEEB6E4A": {
-        "order_id": "ORD-6A607EEEB6E4A",
+    "ORD-6A61B8D895972": {
+        "order_id": "ORD-6A61B8D895972",
         "product_id": "fg_glue_PVA",
         "product_name": "Клей \"ПВА\" (готовый)",
         "target_qty": 120,
-        "created_at": "2026-07-22 08:27:26",
+        "created_at": "2026-07-23 06:46:48",
         "tasks": {
             "TASK_FG_GLUE_PVA_1": {
                 "task_id": "TASK_FG_GLUE_PVA_1",
@@ -13,7 +13,8 @@
                 "output_item_id": "fg_glue_PVA",
                 "output_item_name": "Клей \"ПВА\" (готовый)",
                 "qty_to_produce": 120,
-                "qty_produced": 10,
+                "qty_produced": 0,
+                "output_ratio": 1,
                 "depends_on": [
                     "TASK_ASSEMBLY_STICKER_1",
                     "TASK_ASSEMBLY_BOTTLE_GLUE_1"
@@ -35,11 +36,12 @@
             "TASK_ASSEMBLY_STICKER_1": {
                 "task_id": "TASK_ASSEMBLY_STICKER_1",
                 "workshop": "1",
-                "operation": "Собрать хз что)",
+                "operation": "Разобрать лист",
                 "output_item_id": "assembly_sticker",
                 "output_item_name": "Наклейка \"ПВА\" (Сборка)",
                 "qty_to_produce": 120,
-                "qty_produced": 10,
+                "qty_produced": 0,
+                "output_ratio": 1,
                 "depends_on": [
                     "TASK_LASER_STICKER_4"
                 ],
@@ -55,7 +57,7 @@
                         "total_qty": 120
                     }
                 ],
-                "status": "WAITING"
+                "status": "READY"
             },
             "TASK_LASER_STICKER_4": {
                 "task_id": "TASK_LASER_STICKER_4",
@@ -64,7 +66,8 @@
                 "output_item_id": "laser_sticker",
                 "output_item_name": "Наклейка \"ПВА\"",
                 "qty_to_produce": 120,
-                "qty_produced": 10,
+                "qty_produced": 120,
+                "output_ratio": 35,
                 "depends_on": [
                     "TASK_RAW_PAPERA4_4"
                 ],
@@ -75,7 +78,7 @@
                         "total_qty": 3.4285714285714284
                     }
                 ],
-                "status": "READY"
+                "status": "COMPLETED"
             },
             "TASK_RAW_PAPERA4_4": {
                 "task_id": "TASK_RAW_PAPERA4_4",
@@ -84,10 +87,11 @@
                 "output_item_id": "raw_paperA4",
                 "output_item_name": "Бумага самоклеящаяся А4",
                 "qty_to_produce": 3.4285714285714284,
-                "qty_produced": 3,
+                "qty_produced": 3.4285714285714284,
+                "output_ratio": 1,
                 "depends_on": [],
                 "inputs": [],
-                "status": "READY"
+                "status": "COMPLETED"
             },
             "TASK_ASSEMBLY_BOTTLE_GLUE_1": {
                 "task_id": "TASK_ASSEMBLY_BOTTLE_GLUE_1",
@@ -96,7 +100,8 @@
                 "output_item_id": "assembly_bottle_glue",
                 "output_item_name": "Флакон 15мл (наполненный)",
                 "qty_to_produce": 120,
-                "qty_produced": 90,
+                "qty_produced": 0,
+                "output_ratio": 1,
                 "depends_on": [
                     "TASK_RAW_BOTTLE15_1",
                     "TASK_RAW_GLUE_1"
@@ -123,6 +128,7 @@
                 "output_item_name": "Флакон 15мл",
                 "qty_to_produce": 120,
                 "qty_produced": 120,
+                "output_ratio": 1,
                 "depends_on": [],
                 "inputs": [],
                 "status": "COMPLETED"
@@ -135,11 +141,12 @@
                 "output_item_name": "Клей \"ПВА\"",
                 "qty_to_produce": 1800,
                 "qty_produced": 1800,
+                "output_ratio": 15,
                 "depends_on": [],
                 "inputs": [],
                 "status": "COMPLETED"
             }
         },
-        "deadline": "2026-07-25"
+        "deadline": "2026-07-30"
     }
 }

@@ -27,8 +27,10 @@ $activeFolder = $_SESSION['active_project_folder'] ?? ($savedProjects[0] ?? '');
 $finished_items = [];
 if (!empty($activeFolder)) {
     $itemsFile = $dbJsonDir . '/' . $activeFolder . '/items.json';
-    $items = json_read_locked($itemsFile, []);
-    $finished_items = array_filter($items, fn($i) => ($i['type'] ?? '') === 'finished');
+    if (file_exists($itemsFile)) {
+        $items = json_decode(file_get_contents($itemsFile), true) ?: [];
+        $finished_items = array_filter($items, fn($i) => ($i['type'] ?? '') === 'finished');
+    }
 }
 ?>
 
@@ -358,85 +360,9 @@ function loadGlobalOrders() {
 
             data.orders.forEach(order => {
                 wrapper.innerHTML += renderOrderCardJS(order, data.workshops);
-                __ordersSnapshot[order.order_id] = JSON.stringify(order);
             });
         }
     }).catch(e => console.error("Ошибка SPA-загрузки графа:", e));
-}
-
-// ==========================================
-// ЖИВОЕ ОБНОВЛЕНИЕ: точечный патч карточек заказов без полной перерисовки
-// (вызывается общим поллингом из script.js, когда сервер сообщил, что что-то поменялось)
-// ==========================================
-let __ordersSnapshot = {};
-
-function pollGlobalOrders() {
-    fetch('api.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'get_all_orders' })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (!data.success) return;
-
-        const wrapper = document.getElementById('orders-list-wrapper');
-        if (!wrapper) return;
-
-        const countBadge = document.getElementById('global-orders-count');
-        if (countBadge) countBadge.innerText = data.orders.length;
-
-        const incomingIds = new Set();
-
-        data.orders.forEach(order => {
-            incomingIds.add(order.order_id);
-
-            const signature = JSON.stringify(order);
-            if (__ordersSnapshot[order.order_id] === signature) {
-                return; // для этого заказа ничего не поменялось — не трогаем DOM
-            }
-
-            const existingCard = wrapper.querySelector(`.order-card[data-order-id="${order.order_id}"]`);
-
-            if (!existingCard) {
-                // Новый заказ, запущенный другим пользователем — добавляем карточку
-                const noOrdersEl = document.getElementById('no-orders-empty-state');
-                if (noOrdersEl) noOrdersEl.remove();
-                wrapper.insertAdjacentHTML('afterbegin', renderOrderCardJS(order, data.workshops));
-                __ordersSnapshot[order.order_id] = signature;
-                return;
-            }
-
-            // Не перерисовываем карточку, если пользователь прямо сейчас с ней взаимодействует
-            // (открыто контекстное меню или он печатает количество для сдачи) — попробуем на следующем тике
-            const menuOpen = existingCard.querySelector('.order-context-menu.show');
-            const activeEl = document.activeElement;
-            const isTypingHere = activeEl && existingCard.contains(activeEl) && activeEl.tagName === 'INPUT';
-            if (menuOpen || isTypingHere) {
-                return;
-            }
-
-            existingCard.outerHTML = renderOrderCardJS(order, data.workshops);
-            __ordersSnapshot[order.order_id] = signature;
-        });
-
-        // Удаляем карточки заказов, которых больше нет (удалены другим пользователем)
-        Object.keys(__ordersSnapshot).forEach(orderId => {
-            if (!incomingIds.has(orderId)) {
-                delete __ordersSnapshot[orderId];
-                const staleCard = wrapper.querySelector(`.order-card[data-order-id="${orderId}"]`);
-                if (staleCard) staleCard.remove();
-            }
-        });
-
-        if (data.orders.length === 0 && !document.getElementById('no-orders-empty-state')) {
-            wrapper.innerHTML = `
-                <p id="no-orders-empty-state" style="color: var(--text-muted); font-style: italic; text-align: center; padding: 40px; background: #111115; border-radius: 8px; border: 1px dashed var(--border-color);">
-                    В системе пока нет ни одного активного заказа. Выберите проект в верхней панели и запустите производство!
-                </p>`;
-        }
-    })
-    .catch(e => console.log("Фоновый поллинг заказов: ", e));
 }
 
 function renderOrderCardJS(order, workshopsMap) {
@@ -468,15 +394,8 @@ function renderOrderCardJS(order, workshopsMap) {
         if (task.status === 'READY') {
             let remain = task.qty_to_produce - qtyProduced;
             quickAction = `
-                <div style="display: flex; gap: 6px; margin: 5px 0 0 0; align-items: flex-end;">
-                    <div style="flex: 1;">
-                        <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Взято</label>
-                        <input type="number" id="quick-taken-${task.task_id}" value="${remain}" min="0.1" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
-                    </div>
-                    <div style="flex: 1;">
-                        <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю</label>
-                        <input type="number" id="quick-qty-${task.task_id}" value="${remain}" min="0" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
-                    </div>
+                <div style="display: flex; gap: 8px; margin: 5px 0 0 0;">
+                    <input type="number" id="quick-qty-${task.task_id}" value="${remain}" min="0.1" step="any" required style="flex: 1; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center;">
                     <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;" onclick="submitTaskQuick('${escapeHtml(order.project_folder)}', '${escapeHtml(order.order_id)}', '${escapeHtml(task.task_id)}')">Сдать</button>
                 </div>`;
         }
@@ -632,23 +551,8 @@ function submitNewOrderAjax() {
 
 function submitTaskQuick(folder, orderId, taskId) {
     const qtyInput = document.getElementById('quick-qty-' + taskId);
-    const takenInput = document.getElementById('quick-taken-' + taskId);
-    const qtyGood = parseFloat(qtyInput.value);
-    const qtyTaken = parseFloat(takenInput.value);
-
-    if (isNaN(qtyGood) || qtyGood < 0 || isNaN(qtyTaken) || qtyTaken <= 0) {
-        alert('Укажите корректные количества.');
-        return;
-    }
-
-    checkQtyMismatchAndSubmit({
-        folder, orderId, taskId, qtyGood, qtyTaken,
-        onNormalSubmit: (finalQtyGood) => performOrdersQuickSubmit(folder, orderId, taskId, finalQtyGood),
-        refresh: () => { if (typeof pollGlobalOrders === 'function') pollGlobalOrders(); }
-    });
-}
-
-function performOrdersQuickSubmit(folder, orderId, taskId, qty) {
+    const qty = parseFloat(qtyInput.value);
+    
     fetch('api.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -760,15 +664,8 @@ function refreshOrderChainStructure(folder, orderId) {
                     if(quickContainer && t.status === 'READY' && !quickContainer.querySelector('input')) {
                         const rem = t.qty_to_produce - (t.qty_produced || 0);
                         quickContainer.innerHTML = `
-                            <div style="display: flex; gap: 6px; margin: 5px 0 0 0; align-items: flex-end;">
-                                <div style="flex: 1;">
-                                    <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Взято</label>
-                                    <input type="number" id="quick-taken-${taskId}" value="${rem}" min="0.1" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
-                                </div>
-                                <div style="flex: 1;">
-                                    <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю</label>
-                                    <input type="number" id="quick-qty-${taskId}" value="${rem}" min="0" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
-                                </div>
+                            <div style="display: flex; gap: 8px; margin: 5px 0 0 0;">
+                                <input type="number" id="quick-qty-${taskId}" value="${rem}" min="0.1" step="any" required style="flex: 1; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center;">
                                 <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;" onclick="submitTaskQuick('${folder}', '${orderId}', '${taskId}')">Сдать</button>
                             </div>`;
                     }

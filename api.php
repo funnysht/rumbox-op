@@ -435,10 +435,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                                                        min="0" step="any" required 
                                                        style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
                                             </div>
-                                            <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;"
-                                                    onclick="submitTaskQuick('<?php echo htmlspecialchars($order['project_folder']); ?>', '<?php echo htmlspecialchars($order['order_id']); ?>', '<?php echo htmlspecialchars($task['task_id']); ?>')">
-                                                Сдать
-                                            </button>
+                                           <?php
+                                           $isReady = ($task['status'] === 'READY');
+                                           $btnDisabled = $isReady ? '' : 'disabled';
+                                           $btnClass = $isReady ? 'btn btn-success' : 'btn btn-secondary';
+                                           $opacityStyle = $isReady ? '' : 'opacity: 0.6; cursor: not-allowed;';
+                                           ?>
+                                           <button type="button" class="<?php echo $btnClass; ?>" style="padding: 5px 12px; font-size: 12px; font-weight: bold; <?php echo $opacityStyle; ?>" 
+                                           			onclick="submitTaskQuick('<?php echo htmlspecialchars($task['folder']); ?>', '<?php echo htmlspecialchars($task['order_id']); ?>', '<?php echo htmlspecialchars($task['task_id']); ?>')" <?php echo $btnDisabled; ?>>
+                                           		Сдать
+                                           </button>
                                         </div>
                                     <?php endif; ?>
                                 </div>
