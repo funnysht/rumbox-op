@@ -45,7 +45,10 @@ if (is_dir($dbJsonDir)) {
                             $my_active_tasks[] = array_merge($task, [
                                 'order_id' => $orderId,
                                 'folder' => $dir,
-                                'product_name' => $productLabel
+                                'product_name' => $productLabel,
+                                // Реально доступное к сдаче количество (учитывает общий буфер
+                                // родителя на всех параллельных потребителей, не только план задачи)
+                                'available_qty' => ProductionCore::getEffectiveAvailableQty($order, $task)
                             ]);
 
                             // Собираем статистику для фильтра
@@ -279,6 +282,11 @@ $my_active_tasks = array_reverse($my_active_tasks);
                     $produced = (float)($task['qty_produced'] ?? 0);
                     $total = (float)($task['qty_to_produce'] ?? 1);
                     $remains = $total - $produced;
+                    // Реально доступное к сдаче количество — может быть МЕНЬШЕ $remains,
+                    // если родитель делится на несколько параллельных потребителей и часть
+                    // задела уже забрали соседние задачи. Именно эту величину показываем
+                    // как "остаток" в форме сдачи, а $remains — только в инфо-строке "из Y".
+                    $submittable = (float)($task['available_qty'] ?? $remains);
                     $status_class = strtolower($task['status']);
                     
                     if ($task['status'] === 'READY') {
@@ -312,18 +320,19 @@ $my_active_tasks = array_reverse($my_active_tasks);
                         </div>
 
 						<!-- Асинхронная форма -->
+						<?php $isReady = ($task['status'] === 'READY'); ?>
 						<form class="quick-submit-form quick-ajax-form" 
      						data-folder="<?php echo htmlspecialchars($task['folder']); ?>" 
       						data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>" 
       						data-task-id="<?php echo htmlspecialchars($task['task_id']); ?>"
       						data-total-qty="<?php echo $total; ?>"
-      						data-remains="<?php echo $remains; ?>">
+      						data-remains="<?php echo $submittable; ?>">
     
     						<div class="input-qty-wrapper" style="grid-column: span 2;">
-        						<span>Сдаю годных (остаток: <?php echo $remains; ?>)</span>
-        						<input type="number" class="qty-input" min="0" max="<?php echo $remains; ?>" step="any" value="<?php echo $remains; ?>" required style="font-size: 1.2rem; padding: 14px;">
+        						<span>Сдаю годных (остаток: <?php echo $submittable; ?>)</span>
+        						<input type="number" class="qty-input" min="0" max="<?php echo $submittable; ?>" step="any" value="<?php echo $submittable; ?>" required style="font-size: 1.2rem; padding: 14px;" <?php echo $isReady ? '' : 'disabled'; ?>>
     						</div>
-    						<button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2;">🔨 Сдать</button>
+    						<button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2; <?php echo $isReady ? '' : 'opacity: 0.5; cursor: not-allowed;'; ?>" <?php echo $isReady ? '' : 'disabled title="Задача ещё не готова к сдаче"'; ?>>🔨 Сдать</button>
 						</form>
                     </div>
                 <?php endforeach; ?>
@@ -579,11 +588,19 @@ function renderTaskCardJS(task) {
     const produced = parseFloat(task.qty_produced || 0);
     const total = parseFloat(task.qty_to_produce || 1);
     const remains = total - produced;
+    // Реально доступное к сдаче количество приходит с сервера (учитывает общий буфер
+    // родителя на всех параллельных потребителей) — используем его, а не $remains,
+    // для того, что реально предлагаем ввести пользователю
+    const submittable = (task.available_qty !== undefined && task.available_qty !== null) ? parseFloat(task.available_qty) : remains;
     const statusClass = String(task.status || '').toLowerCase();
 
     let statusRu = 'В процессе';
     if (task.status === 'READY') statusRu = 'Можно делать';
     else if (task.status === 'WAITING') statusRu = 'Ожидает задел';
+
+    const isReady = task.status === 'READY';
+    const disabledAttr = isReady ? '' : 'disabled';
+    const btnDisabledStyle = isReady ? '' : 'opacity: 0.5; cursor: not-allowed;';
 
     return `
         <div class="task-order-card" id="task-card-${task.task_id}" data-order-id="${task.order_id}">
@@ -608,12 +625,12 @@ function renderTaskCardJS(task) {
                   data-order-id="${escapeHtmlShift(task.order_id)}"
                   data-task-id="${escapeHtmlShift(task.task_id)}"
                   data-total-qty="${total}"
-                  data-remains="${remains}">
+                  data-remains="${submittable}">
                 <div class="input-qty-wrapper" style="grid-column: span 2;">
-                    <span>Сдаю годных (остаток: ${remains})</span>
-                    <input type="number" class="qty-input" min="0" max="${remains}" step="any" value="${remains}" required style="font-size: 1.2rem; padding: 14px;">
+                    <span>Сдаю годных (остаток: ${submittable})</span>
+                    <input type="number" class="qty-input" min="0" max="${submittable}" step="any" value="${submittable}" required style="font-size: 1.2rem; padding: 14px;" ${disabledAttr}>
                 </div>
-                <button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2;">🔨 Сдать</button>
+                <button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2; ${btnDisabledStyle}" ${disabledAttr} ${isReady ? '' : 'title="Задача ещё не готова к сдаче"'}>🔨 Сдать</button>
             </form>
         </div>`;
 }

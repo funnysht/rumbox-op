@@ -1,6 +1,22 @@
-{
-    "Лазер": 11,
-    "Коробка": 10,
-    "Корабль": 0,
-    "Паруса": 0
-}
+[
+    {
+        "id": "laser_PSPENOPL3",
+        "name": "PSPENOPL3 (лазер)",
+        "qty": -10
+    },
+    {
+        "id": "laser_PSPENOPL2",
+        "name": "PSPENOPL2 (лазер)",
+        "qty": -15
+    },
+    {
+        "id": "laser_PSPENOPL1",
+        "name": "PSPENOPL1 (лазер)",
+        "qty": -15
+    },
+    {
+        "id": "laser_PSHANDLE",
+        "name": "PSHANDLE (лазер)",
+        "qty": -10
+    }
+]

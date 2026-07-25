@@ -377,15 +377,19 @@ if (is_dir($dbJsonDir)) {
         blockCount++;
         const id = data ? data.id : `node_${blockCount}`;
         
-        // Регистрируем свойства нового блока в памяти
+        // Регистрируем свойства нового блока в памяти.
+        // ВАЖНО: если блок создаётся с нуля (data === null) — все поля, КРОМЕ id,
+        // остаются пустыми, а не с "удобными" дефолтами. Так пользователь гарантированно
+        // заполнит их сам, а не унесёт в сохранённую структуру незамеченный дефолт
+        // (например, output_ratio=1 или operation="Операция", которые никто не менял).
         blocksRegistry[id] = {
             id: id,
-            name: data ? data.name : `Деталь ${blockCount}`,
-            type: data ? data.type : 'semi',
+            name: data ? data.name : '',
+            type: data ? data.type : '',
             workshop: data ? data.workshop : '',
-            operation: data ? data.operation : 'Операция',
-            output_ratio: data && data.output_ratio !== undefined ? data.output_ratio : 1.0,
-            execution_time: data && data.execution_time !== undefined ? data.execution_time : 0,
+            operation: data ? data.operation : '',
+            output_ratio: data && data.output_ratio !== undefined ? data.output_ratio : '',
+            execution_time: data && data.execution_time !== undefined ? data.execution_time : '',
             input_items: data ? data.input_items : []
         };
 
@@ -397,7 +401,7 @@ if (is_dir($dbJsonDir)) {
     
         node.innerHTML = `
             <div class="node-title">${id}</div>
-            <div class="node-subtext" id="subtext-${id}">${blocksRegistry[id].name}</div>
+            <div class="node-subtext" id="subtext-${id}">${blocksRegistry[id].name || '(без имени)'}</div>
             <div class="connector-dot output-dot" onclick="event.stopPropagation(); handleConnectClick('${id}', 'out')"></div>
             <div class="connector-dot input-dot" onclick="event.stopPropagation(); handleConnectClick('${id}', 'in')"></div>
         `;
@@ -562,10 +566,14 @@ if (is_dir($dbJsonDir)) {
             document.getElementById('sb-id').value = selectedNodeId;
             return;
         }
-        if (blocksRegistry[newId] && selectedNodeId !== newId) {
-            alert("Блок с таким ID уже существует!");
-            document.getElementById('sb-id').value = selectedNodeId;
-            return;
+
+        // Если ID совпадает с ДРУГИМ уже существующим блоком (например, выбран
+        // прямо из подсказки datalist) — это не повод ни блокировать переименование
+        // алертом, ни переключать редактирование на тот, другой блок. Мы остаёмся
+        // на ТЕКУЩЕМ блоке (фокус/выделение не трогаем) и просто автоматически
+        // делаем ID уникальным, дописывая "*" в конец, пока коллизия не исчезнет.
+        while (blocksRegistry[newId] && selectedNodeId !== newId) {
+            newId = newId + '*';
         }
 
         const oldId = selectedNodeId;
@@ -592,6 +600,23 @@ if (is_dir($dbJsonDir)) {
         connections.forEach(conn => {
             if (conn.from === oldId) conn.from = newId;
             if (conn.to === oldId) conn.to = newId;
+        });
+
+        // КРИТИЧЕСКИ ВАЖНО: связь "кто чей вход" хранится ДВАЖДЫ — в массиве
+        // connections (только для отрисовки стрелок) и внутри input_items КАЖДОГО
+        // блока-потребителя (это то, что реально уходит на сервер при сохранении).
+        // Без этого шага переименование узла оставляет в input_items соседних
+        // блоков "призрачную" ссылку на старый ID — она не рисуется на холсте
+        // (узла со старым ID больше нет), но при следующем сохранении молча
+        // уезжает в routings.json как отдельный, ничем не связанный вход.
+        Object.values(blocksRegistry).forEach(block => {
+            if (block.input_items) {
+                block.input_items.forEach(input => {
+                    if (input.item_id === oldId) {
+                        input.item_id = newId;
+                    }
+                });
+            }
         });
 
         selectedNodeId = newId;
@@ -819,7 +844,7 @@ window.drawConnections = function() {
         .then(res => res.json())
         .then(data => {
             if (data.status === 'success') {
-                alert(`🎉 Структура успешно сохранена в db_json/${folderName}/`);
+                alert('🎉 ' + (data.message || `Структура успешно сохранена в db_json/${folderName}/`));
                 // --- ДИНАМИЧЕСКОЕ ОБНОВЛЕНИЕ СПИСКА ЗАГРУЗКИ ---
                                 const select = document.getElementById('structureFolderSelect');
                                 if (select) {

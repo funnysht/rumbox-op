@@ -154,5 +154,31 @@
         "reported_by_name": "Наташа",
         "reported_by_workshop": 1,
         "created_at": "2026-07-23 06:51:55"
+    },
+    {
+        "id": "DEF-6A6368349E105",
+        "folder": "PIRATE_BOX",
+        "order_id": "ORD-6A6361C21980F",
+        "task_id": "TASK_LASER_PSPENOPL1_4",
+        "item_name": "PSPENOPL1 (лазер)",
+        "qty": 2,
+        "reason": "станку пиздец",
+        "photo": null,
+        "reported_by_name": "Наташа",
+        "reported_by_workshop": 4,
+        "created_at": "2026-07-24 13:27:16"
+    },
+    {
+        "id": "DEF-6A6368349E163",
+        "folder": "PIRATE_BOX",
+        "order_id": "ORD-6A6361C21980F",
+        "task_id": "TASK_LASER_PSPENOPL1_4",
+        "item_name": "PSPENOPL1 (лазер)",
+        "qty": 3,
+        "reason": "я долбаёб",
+        "photo": null,
+        "reported_by_name": "Наташа",
+        "reported_by_workshop": 4,
+        "created_at": "2026-07-24 13:27:16"
     }
 ]

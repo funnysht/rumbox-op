@@ -226,7 +226,52 @@ class ProductionCore {
     /**
      * Строит плоский список задач со связями depends_on
      */
-    private function buildParallelGraph(string $itemId, float $neededQty, array &$tasks): string {
+    /**
+     * ==========================================
+     * ПОСТРОЕНИЕ ГРАФА ЗАКАЗА (с корректным суммированием общего спроса)
+     * ==========================================
+     * Раньше это был один проход: задача на компонент создавалась (и её
+     * qty_to_produce фиксировалась) при ПЕРВОМ обращении к этому компоненту,
+     * а memo-кэш по task_id просто отдавал уже готовый task_id всем следующим
+     * обращениям — БЕЗ пересчёта количества. Из-за этого если один и тот же
+     * узел (например, сырьё) требовался НЕСКОЛЬКИМ разным потребителям (3
+     * разные детали режутся из одного и того же материала), в план попадала
+     * только заявка ПЕРВОГО потребителя — остальные две молча терялись.
+     *
+     * Теперь это два прохода:
+     *   1) accumulateDemand() обходит дерево от корня и СКЛАДЫВАЕТ потребность
+     *      в каждый item_id, сколько бы разных родителей его ни запрашивали;
+     *   2) materializeGraph() строит сами задачи графа, используя уже готовую,
+     *      окончательную суммарную потребность из шага 1 — как и раньше, ровно
+     *      одна задача на компонент, но с правильным qty_to_produce.
+     * Математически порядок "сначала сложить, потом умножить на коэффициенты"
+     * и "умножить на коэффициенты, потом сложить" даёт одинаковый результат
+     * (вся цепочка расчёта линейна), поэтому повторный обход поддерева на
+     * каждом обращении в шаге 1 — не ошибка, а осознанное упрощение.
+     */
+    private function buildParallelGraph(string $rootItemId, float $neededQty, array &$tasks): string {
+        $demand = [];
+        $this->accumulateDemand($rootItemId, $neededQty, $demand);
+        return $this->materializeGraph($rootItemId, $demand, $tasks);
+    }
+
+    private function accumulateDemand(string $itemId, float $qty, array &$demand): void {
+        $demand[$itemId] = ($demand[$itemId] ?? 0.0) + $qty;
+
+        if (!isset($this->routings[$itemId])) {
+            return; // сырьё со склада — раскрывать дальше нечего
+        }
+
+        $route = $this->routings[$itemId];
+        $operationsCount = $qty / $route['output_ratio'];
+
+        foreach ($route['input_items'] as $input) {
+            $subQty = $operationsCount * $input['qty_per_unit'];
+            $this->accumulateDemand($input['item_id'], $subQty, $demand);
+        }
+    }
+
+    private function materializeGraph(string $itemId, array &$demand, array &$tasks): string {
         // Если у элемента нет техкарты — это сырье со склада. Возвращаем null (нет родительской задачи)
         if (!isset($this->routings[$itemId])) {
             return 'RAW_MATERIAL';
@@ -234,17 +279,23 @@ class ProductionCore {
 
         $route = $this->routings[$itemId];
         $itemMeta = $this->items[$itemId] ?? null;
-        
-        $operationsCount = $neededQty / $route['output_ratio'];
-        
+
         // Генерируем уникальный ID для этой конкретной задачи в графе
         // Формат: ТАСК_имяКомпонента_цех
         $taskId = "TASK_" . strtoupper($itemId) . "_" . strtoupper($route['workshop']);
 
-        // Если такая задача для этого компонента уже рассчитывалась в графе, просто возвращаем её ID
+        // Если такая задача для этого компонента уже построена — она уже построена
+        // с ПРАВИЛЬНЫМ (суммарным по всем потребителям) количеством из $demand,
+        // просто возвращаем её ID для связывания в depends_on родителя
         if (isset($tasks[$taskId])) {
             return $taskId;
         }
+
+        // Берём ОКОНЧАТЕЛЬНУЮ суммарную потребность на этот компонент (по всем
+        // потребителям сразу), а не количество от того потребителя, который
+        // первым дошёл до этого узла при обходе
+        $neededQty = $demand[$itemId] ?? 0.0;
+        $operationsCount = $neededQty / $route['output_ratio'];
 
         // Заготовка под задачу
         $tasks[$taskId] = [
@@ -272,8 +323,8 @@ class ProductionCore {
             ];
 
             // Рекурсивно идем вглубь по стрелке и получаем ID дочерней задачи
-            $childTaskId = $this->buildParallelGraph($input['item_id'], $subQty, $tasks);
-            
+            $childTaskId = $this->materializeGraph($input['item_id'], $demand, $tasks);
+
             // Если там реальная производственная задача, а не складское сырье — пишем в зависимости
             if ($childTaskId !== 'RAW_MATERIAL') {
                 $tasks[$taskId]['depends_on'][] = $childTaskId;
@@ -360,28 +411,7 @@ class ProductionCore {
             // (читаем это из $orders, то есть из самых свежих данных под блокировкой)
             if (!empty($task['depends_on'])) {
                 foreach ($task['depends_on'] as $depId) {
-                    $depTask = $order['tasks'][$depId];
-
-                    // Рассчитываем, сколько единиц готовой продукции (для текущего шага) обеспечивает parent-задача
-                    // Нам нужно знать коэффициент пропорции.
-                    // total_qty текущего инпута к qty_to_produce родителя.
-                    $qtyPerUnit = 1.0;
-                    foreach ($task['inputs'] as $input) {
-                        if ($input['item_id'] === $depTask['output_item_id']) {
-                            // Сколько нужно этого инпута на весь объем текущей задачи
-                            $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
-                            break;
-                        }
-                    }
-
-                    $parentProduced = (float)($depTask['qty_produced'] ?? 0);
-                    $currentProduced = (float)($task['qty_produced'] ?? 0);
-
-                    // Сколько максимльно штук текущей задачи обеспечено производством родительской задачи
-                    $maxPossibleByParent = $parentProduced / $qtyPerUnit;
-
-                    // Доступный сейчас остаток задела для взятия в работу
-                    $availableBuffer = $maxPossibleByParent - $currentProduced;
+                    $availableBuffer = $this->computeAvailableBufferFromParent($order, $task, $depId);
 
                     if ($qty > ($availableBuffer + 0.0001)) { // Небольшой допуск на float
                         throw new Exception("Ошибка: Нельзя взять в работу $qty шт. Предыдущий шаг выдал задел только на " . round($availableBuffer, 2) . " шт.");
@@ -446,18 +476,7 @@ class ProductionCore {
             // брак тоже реально потребляет материал предыдущего шага, а не только годное
             if (!empty($task['depends_on'])) {
                 foreach ($task['depends_on'] as $depId) {
-                    $depTask = $order['tasks'][$depId];
-                    $qtyPerUnit = 1.0;
-                    foreach ($task['inputs'] as $input) {
-                        if ($input['item_id'] === $depTask['output_item_id']) {
-                            $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
-                            break;
-                        }
-                    }
-                    $parentProduced = (float)($depTask['qty_produced'] ?? 0);
-                    $currentProduced = (float)($task['qty_produced'] ?? 0);
-                    $maxPossibleByParent = $parentProduced / $qtyPerUnit;
-                    $availableBuffer = $maxPossibleByParent - $currentProduced;
+                    $availableBuffer = $this->computeAvailableBufferFromParent($order, $task, $depId);
 
                     if ($totalTaken > ($availableBuffer + 0.0001)) {
                         throw new Exception("Ошибка: Нельзя взять в работу $totalTaken шт. Предыдущий шаг выдал задел только на " . round($availableBuffer, 2) . " шт.");
@@ -519,6 +538,152 @@ class ProductionCore {
     }
 
     /**
+     * ==========================================
+     * АВТОМАТИЧЕСКОЕ СПИСАНИЕ / ПРИЁМКА ПО СКЛАДАМ ЦЕХОВ
+     * ==========================================
+     * При сдаче задачи физически перемещаем деталь между складами цехов
+     * (файлы по адресам из workshops.json):
+     *   1) списываем ВСЁ взятое (годное + брак) со склада ТЕКУЩЕГО цеха
+     *      (там, где шла операция) — позиция по id детали, которую сдают;
+     *   2) годное количество приходуем на склад(ы) СЛЕДУЮЩЕГО цеха по графу
+     *      (ищем в routings.json, кто использует эту деталь как input);
+     *   3) браковое количество (если есть) приходуем не дальше по графу,
+     *      а на склад "Изолятора брака" (id = self::DEFECT_ISOLATOR_WORKSHOP_ID).
+     *
+     * Намеренно best-effort: если склад какого-то цеха не найден в реестре —
+     * просто пропускаем этот шаг, не роняя всю сдачу задачи (граф заказа уже
+     * сохранён к моменту вызова этого метода).
+     */
+    private const DEFECT_ISOLATOR_WORKSHOP_ID = 8;
+	private const RAW_WAREHOUSE_ID = 5;         // Склад приёмки
+    private const FG_WAREHOUSE_ID = 7;          // Склад Готовой Продукции
+ 	/**
+      * ==========================================
+      * АВТОМАТИЧЕСКОЕ СПИСАНИЕ / ПРИЁМКА ПО СКЛАДАМ
+      * ==========================================
+      */
+	public function processWarehouseTransfer(array $task, float $qtyGood, float $qtyDefect = 0.0): void {
+    $totalQty = $qtyGood + $qtyDefect;
+    if ($totalQty <= 0.0001) {
+        return;
+    }
+
+    $outputItemId = $task['output_item_id'] ?? null;
+    if ($outputItemId === null) {
+        return;
+    }
+    
+    $outputItemName = $task['output_item_name'] ?? $outputItemId;
+    $outputItemType = $this->items[$outputItemId]['type'] ?? 'semi';
+    $currentWorkshopId = (int)($task['workshop'] ?? 0);
+    $workshopsMap = $this->loadWorkshopsRegistry();
+
+    // 1. НАЧИСЛЕНИЕ ГОТОВОЙ ПРОДУКЦИИ (finished)
+    if ($outputItemType === 'finished' && $qtyGood > 0.0001) {
+        if (isset($workshopsMap[self::FG_WAREHOUSE_ID]['db'])) {
+            $this->adjustWarehouseQty($workshopsMap[self::FG_WAREHOUSE_ID]['db'], $outputItemId, $qtyGood, $outputItemName);
+        }
+    }
+
+    // 2. СПИСАНИЕ СЫРЬЯ (raw) ИЗ ИНПУТОВ
+    foreach ($task['inputs'] as $input) {
+        $inputId = $input['item_id'];
+        $inputType = $this->items[$inputId]['type'] ?? null;
+
+        if ($inputType === 'raw') {
+            $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
+            $consumedRaw = $qtyPerUnit * $totalQty;
+            $inputName = $input['name'] ?? $inputId;
+            
+            if (isset($workshopsMap[self::RAW_WAREHOUSE_ID]['db'])) {
+                $this->adjustWarehouseQty($workshopsMap[self::RAW_WAREHOUSE_ID]['db'], $inputId, -$consumedRaw, $inputName);
+            }
+        }
+    }
+
+    // 3. ЛОГИКА ДЛЯ ПОЛУФАБРИКАТОВ (semi) - межцеховые перемещения
+    if ($outputItemType === 'semi') {
+        // Списываем со склада текущего цеха
+        if (isset($workshopsMap[$currentWorkshopId]['db'])) {
+            $this->adjustWarehouseQty($workshopsMap[$currentWorkshopId]['db'], $outputItemId, -$totalQty, $outputItemName);
+        }
+
+        // Годное приходуем на склад(ы) следующего цеха
+        if ($qtyGood > 0.0001) {
+            foreach ($this->findDownstreamWorkshops($outputItemId) as $nextWsId) {
+                if (isset($workshopsMap[$nextWsId]['db'])) {
+                    $this->adjustWarehouseQty($workshopsMap[$nextWsId]['db'], $outputItemId, $qtyGood, $outputItemName);
+                }
+            }
+        }
+    }
+
+    // 4. ИЗОЛЯТОР БРАКА
+    if ($qtyDefect > 0.0001 && isset($workshopsMap[self::DEFECT_ISOLATOR_WORKSHOP_ID]['db'])) {
+        $this->adjustWarehouseQty($workshopsMap[self::DEFECT_ISOLATOR_WORKSHOP_ID]['db'], $outputItemId, $qtyDefect, $outputItemName);
+    }
+}
+    /**
+     * Находит id всех цехов, чьи техкарты (routings) используют указанную деталь
+     * как входящий материал — это и есть "следующий цех по графу" для этой ветки.
+     * Может вернуть несколько id, если одна и та же деталь идёт в несколько операций.
+     */
+    private function findDownstreamWorkshops(string $itemId): array {
+        $ids = [];
+        foreach ($this->routings as $route) {
+            foreach (($route['input_items'] ?? []) as $input) {
+                if (($input['item_id'] ?? null) === $itemId) {
+                    $ids[(int)$route['workshop']] = true;
+                    break;
+                }
+            }
+        }
+        return array_keys($ids);
+    }
+
+    /**
+     * Читает справочник цехов (data/workshops.json) — общий для всех проектов файл,
+     * лежит на 2 уровня выше папки проекта (db_json/<folder> -> db_json -> корень сайта).
+     */
+    private function loadWorkshopsRegistry(): array {
+        $file = dirname($this->storageDir, 2) . '/data/workshops.json';
+        $raw = json_read_locked($file, []);
+        $map = [];
+        foreach ($raw as $ws) {
+            if (isset($ws['id'])) {
+                $map[(int)$ws['id']] = [
+                    'name' => $ws['name'] ?? '',
+                    'db' => $ws['db'] ?? null
+                ];
+            }
+        }
+        return $map;
+    }
+
+    /**
+     * Атомарно меняет qty позиции на складе конкретного цеха. Если позиции там ещё
+     * нет (например, конструктор структуры давно не пересохранялся) — создаёт её
+     * на лету, чтобы движение материала не терялось молча.
+     */
+    private function adjustWarehouseQty(string $relativeDbPath, string $itemId, float $delta, string $itemName = ''): void {
+        $absPath = dirname($this->storageDir, 2) . '/' . ltrim($relativeDbPath, '/');
+        json_update_locked($absPath, function(array &$stock) use ($itemId, $delta, $itemName) {
+            foreach ($stock as &$node) {
+                if (($node['id'] ?? null) === $itemId) {
+                    $node['qty'] = (float)($node['qty'] ?? 0) + $delta;
+                    return;
+                }
+            }
+            unset($node);
+            $stock[] = [
+                'id' => $itemId,
+                'name' => $itemName !== '' ? $itemName : $itemId,
+                'qty' => $delta
+            ];
+        });
+    }
+
+    /**
      * Прямая корректировка сданного количества из модалки
      */
     public function updateTaskProgress(string $orderId, string $taskId, float $qty): array {
@@ -570,6 +735,106 @@ class ProductionCore {
         return $updatedOrder;
     }
 
+    /**
+     * ==========================================
+     * ДОСТУПНЫЙ ЗАДЕЛ РОДИТЕЛЯ С УЧЁТОМ ПАРАЛЛЕЛЬНЫХ ПОТРЕБИТЕЛЕЙ
+     * ==========================================
+     * Раньше буфер родителя считался так, будто он выделен ЦЕЛИКОМ только той
+     * задаче, которая его сейчас проверяет: "сколько родитель произвёл минус
+     * сколько Я уже сдал". Это ломается, если у одного и того же родителя
+     * НЕСКОЛЬКО параллельных потребителей — например, 3 разные детали режутся
+     * из одного и того же листа сырья. В таком случае каждый потребитель
+     * независимо видел ВЕСЬ объём родителя как доступный ТОЛЬКО ему, и система
+     * разрешала забрать по полной норме в КАЖДОЙ из трёх веток одновременно —
+     * хотя физически сырья хватает только на суммарный объём всех троих.
+     *
+     * Правильный расчёт: берём общее произведённое количество родителя и
+     * вычитаем то, что суммарно УЖЕ забрали ВСЕ его потребители (включая
+     * саму текущую задачу), каждого — в единицах родителя (через его
+     * собственный коэффициент qty_per_unit). Остаток буфера родителя делим
+     * на коэффициент ТЕКУЩЕЙ задачи — это и есть сколько ЕЙ ещё можно взять.
+     */
+    private function computeAvailableBufferFromParent(array $order, array $task, string $depId): float {
+        return self::computeAvailableBufferFromParentStatic($order, $task, $depId);
+    }
+
+    /**
+     * Статическая версия — не требует экземпляра ProductionCore (не использует $this),
+     * поэтому её можно звать откуда угодно (api.php, shift.php), где заказ уже прочитан
+     * "сырым" способом без создания ядра, просто передав $order и $task.
+     */
+    public static function computeAvailableBufferFromParentStatic(array $order, array $task, string $depId): float {
+        if (!isset($order['tasks'][$depId])) {
+            return 0.0;
+        }
+        $depTask = $order['tasks'][$depId];
+        $parentOutputItemId = $depTask['output_item_id'];
+
+        // Коэффициент потребления родителя ТЕКУЩЕЙ задачей (сколько единиц родителя нужно на 1 её единицу)
+        $qtyPerUnitCurrent = null;
+        foreach ($task['inputs'] as $input) {
+            if ($input['item_id'] === $parentOutputItemId) {
+                $qtyPerUnitCurrent = $input['total_qty'] / $task['qty_to_produce'];
+                break;
+            }
+        }
+        if ($qtyPerUnitCurrent === null || $qtyPerUnitCurrent <= 0) {
+            return 0.0;
+        }
+
+        // Суммарно уже потреблено ИЗ ЭТОГО РОДИТЕЛЯ всеми его потребителями сразу
+        // (включая саму текущую задачу — её собственный прогресс тоже часть общего расхода)
+        $totalConsumedFromParent = 0.0;
+        foreach ($order['tasks'] as $sibling) {
+            foreach (($sibling['inputs'] ?? []) as $sInput) {
+                if ($sInput['item_id'] === $parentOutputItemId) {
+                    $siblingQtyPerUnit = $sInput['total_qty'] / $sibling['qty_to_produce'];
+                    $totalConsumedFromParent += (float)($sibling['qty_produced'] ?? 0) * $siblingQtyPerUnit;
+                    break;
+                }
+            }
+        }
+
+        $parentProduced = (float)($depTask['qty_produced'] ?? 0);
+        $remainingParentBuffer = $parentProduced - $totalConsumedFromParent;
+
+        return $remainingParentBuffer / $qtyPerUnitCurrent;
+    }
+
+    /**
+     * ==========================================
+     * РЕАЛЬНО ДОСТУПНОЕ К СДАЧЕ КОЛИЧЕСТВО (с учётом общего буфера на всех потребителей)
+     * ==========================================
+     * "Сколько ещё нужно сдать по плану этой задачи" (qty_to_produce - qty_produced) —
+     * это НЕ то же самое, что "сколько реально можно сдать прямо сейчас". Если у задачи
+     * есть родитель с несколькими параллельными потребителями, по-настоящему доступное
+     * количество — это МИНИМУМ из (а) собственного оставшегося плана и (б) буфера от
+     * каждого родителя (тоже поделенного между всеми, кто из него черпает).
+     *
+     * Именно эту величину нужно показывать в UI как "остаток"/максимум для поля ввода —
+     * иначе пользователь видит полный план как доступный, хотя фактический задел уже
+     * исчерпан другими параллельными задачами, и упирается в ошибку сервера уже после
+     * попытки отправить форму.
+     */
+    public static function getEffectiveAvailableQty(array $order, array $task): float {
+        $ownRemaining = (float)($task['qty_to_produce'] ?? 0) - (float)($task['qty_produced'] ?? 0);
+
+        if (empty($task['depends_on'])) {
+            return max(0.0, $ownRemaining);
+        }
+
+        $minParentBuffer = null;
+        foreach ($task['depends_on'] as $depId) {
+            $buffer = self::computeAvailableBufferFromParentStatic($order, $task, $depId);
+            if ($minParentBuffer === null || $buffer < $minParentBuffer) {
+                $minParentBuffer = $buffer;
+            }
+        }
+
+        $effective = min($ownRemaining, $minParentBuffer ?? $ownRemaining);
+        return max(0.0, $effective);
+    }
+
 /**
      * Вспомогательный метод потокового пересчета статусов графа
      */
@@ -603,21 +868,10 @@ class ProductionCore {
 				$allDependenciesSatisfied = true;
 
 				foreach ($task['depends_on'] as $depId) {
-    				$depTask = $order['tasks'][$depId];
-    
-    				$qtyPerUnit = 1.0;
-    				foreach ($task['inputs'] as $input) {
-        				if ($input['item_id'] === $depTask['output_item_id']) {
-            			$qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
-            			break;
-        				}
-    				}
+    				$availableBuffer = $this->computeAvailableBufferFromParent($order, $task, $depId);
 
-    			$parentProduced = (float)($depTask['qty_produced'] ?? 0);
-    			$maxPossibleByParent = $parentProduced / $qtyPerUnit;
-    
     			// Если хотя бы один родительский цех не обеспечил текущий прогресс с запасом — задела нет!
-    				if ($maxPossibleByParent <= ($currentProduced + 0.0001)) {
+    				if ($availableBuffer <= 0.0001) {
         				$allDependenciesSatisfied = false;
         				break; // Дальше проверять нет смысла
     				}

@@ -27,7 +27,7 @@
   {
   	"id": "6",
   	"name": "Печать",
-  	"db": "data/raw_print.json"
+  	"db": "data/print.json"
   },
   {
     "id": "7",
@@ -37,6 +37,6 @@
   {
     "id": "8",
     "name": "Изолятор брака",
-    "db": "data/defects.json"
+    "db": "data/isolate_stock.json"
   }
 ]

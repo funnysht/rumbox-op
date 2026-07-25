@@ -81,7 +81,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['get_order_status'])) {
         if (!isset($orders[$_GET['order_id']])) {
             throw new Exception("Заказ не найден.");
         }
-        echo json_encode(['success' => true, 'order' => $orders[$_GET['order_id']]]);
+        $order = $orders[$_GET['order_id']];
+        foreach (($order['tasks'] ?? []) as $tid => $t) {
+            $order['tasks'][$tid]['available_qty'] = ProductionCore::getEffectiveAvailableQty($order, $t);
+        }
+        echo json_encode(['success' => true, 'order' => $order]);
         exit;
     } catch (Exception $e) {
         http_response_code(400);
@@ -118,6 +122,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                     $projectOrders = json_read_locked($ordersFile, []);
                     foreach ($projectOrders as $o) {
                         $o['project_folder'] = $projectFolder;
+                        // Дописываем реально доступное к сдаче количество в каждую задачу —
+                        // с учётом общего буфера родителя на всех параллельных потребителей
+                        foreach (($o['tasks'] ?? []) as $tid => $t) {
+                            $o['tasks'][$tid]['available_qty'] = ProductionCore::getEffectiveAvailableQty($o, $t);
+                        }
                         $allOrders[] = $o;
                     }
                 }
@@ -175,7 +184,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                                 $myTasks[] = array_merge($task, [
                                     'order_id' => $orderId,
                                     'folder' => $dir,
-                                    'product_name' => $order['product_name'] ?? $order['product_id']
+                                    'product_name' => $order['product_name'] ?? $order['product_id'],
+                                    // Реально доступное к сдаче количество (с учётом общего
+                                    // буфера родителя на всех параллельных потребителей),
+                                    // а не просто "сколько осталось по собственному плану"
+                                    'available_qty' => ProductionCore::getEffectiveAvailableQty($order, $task)
                                 ]);
                             }
                         }
@@ -222,6 +235,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             $updatedOrder = $core->completeTask($data['order_id'], $data['task_id'], (float)$data['qty']);
             $currentTask = $updatedOrder['tasks'][$data['task_id']];
 
+            // Автоматическое списание/приёмка по складам цехов. Best-effort: граф заказа
+            // уже сохранён к этому моменту, поэтому сбой склада не должен рушить всю сдачу.
+            try {
+                $core->processWarehouseTransfer($currentTask, (float)$data['qty'], 0.0);
+            } catch (Exception $e) {
+                error_log('processWarehouseTransfer (complete_task) failed: ' . $e->getMessage());
+            }
+
             echo json_encode([
                 'success' => true,
                 'updated_produced' => $currentTask['qty_produced'],
@@ -261,6 +282,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             $core = new ProductionCore($projectDir);
             $updatedOrder = $core->submitTaskWithDefects($orderId, $taskId, $qtyGood, $totalDefectQty);
             $currentTask = $updatedOrder['tasks'][$taskId];
+
+            // То же самое движение по складам: годное — дальше по графу, брак — в изолятор
+            try {
+                $core->processWarehouseTransfer($currentTask, $qtyGood, $totalDefectQty);
+            } catch (Exception $e) {
+                error_log('processWarehouseTransfer (complete_task_with_defects) failed: ' . $e->getMessage());
+            }
 
             // Записи в журнал брака — отдельный файл, отдельная блокировка, одной операцией на все строки
             $reporter = [
@@ -419,20 +447,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                                 </div>
 
                                 <div class="quick-action-container">
+                                    <?php $remainQty = $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); ?>
                                     <?php if ($task['status'] === 'READY'): ?>
                                         <div style="display: flex; gap: 6px; margin: 5px 0 0 0; align-items: flex-end;">
                                             <div style="flex: 1;">
-                                                <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Взято</label>
-                                                <input type="number" id="quick-taken-<?php echo $task['task_id']; ?>"
-                                                       value="<?php echo $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); ?>"
-                                                       min="0.1" step="any" required
-                                                       style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
-                                            </div>
-                                            <div style="flex: 1;">
-                                                <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю</label>
+                                                <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю (остаток: <?php echo $remainQty; ?>)</label>
                                                 <input type="number" id="quick-qty-<?php echo $task['task_id']; ?>" 
-                                                       value="<?php echo $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); ?>" 
-                                                       min="0" step="any" required 
+                                                       data-remain="<?php echo $remainQty; ?>"
+                                                       value="<?php echo $remainQty; ?>" 
+                                                       min="0" max="<?php echo $remainQty; ?>" step="any" required 
                                                        style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
                                             </div>
                                            <?php
@@ -442,7 +465,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                                            $opacityStyle = $isReady ? '' : 'opacity: 0.6; cursor: not-allowed;';
                                            ?>
                                            <button type="button" class="<?php echo $btnClass; ?>" style="padding: 5px 12px; font-size: 12px; font-weight: bold; <?php echo $opacityStyle; ?>" 
-                                           			onclick="submitTaskQuick('<?php echo htmlspecialchars($task['folder']); ?>', '<?php echo htmlspecialchars($task['order_id']); ?>', '<?php echo htmlspecialchars($task['task_id']); ?>')" <?php echo $btnDisabled; ?>>
+                                           			onclick="submitTaskQuick('<?php echo htmlspecialchars($order['project_folder']); ?>', '<?php echo htmlspecialchars($order['order_id']); ?>', '<?php echo htmlspecialchars($task['task_id']); ?>')" <?php echo $btnDisabled; ?>>
                                            		Сдать
                                            </button>
                                         </div>

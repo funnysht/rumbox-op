@@ -1,0 +1,159 @@
+{
+    "raw_PSPENOPL": {
+        "product_id": "raw_PSPENOPL",
+        "workshop": "4",
+        "operation": "Взять со склада",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "laser_PSPENOPL3": {
+        "product_id": "laser_PSPENOPL3",
+        "workshop": "4",
+        "operation": "Нарезать лист",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_PSPENOPL",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "laser_PSPENOPL2": {
+        "product_id": "laser_PSPENOPL2",
+        "workshop": "4",
+        "operation": "Нарезать лист",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_PSPENOPL",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "laser_PSPENOPL1": {
+        "product_id": "laser_PSPENOPL1",
+        "workshop": "4",
+        "operation": "Нарезать лист",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_PSPENOPL",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "raw_carton": {
+        "product_id": "raw_carton",
+        "workshop": "4",
+        "operation": "Взять со склада",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "laser_PSHANDLE": {
+        "product_id": "laser_PSHANDLE",
+        "workshop": "4",
+        "operation": "Нарезать лист",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_carton",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_PSPENOPL1": {
+        "product_id": "assembly_PSPENOPL1",
+        "workshop": "1",
+        "operation": "Разобрать лист",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_PSPENOPL1",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_PSPENOPL2": {
+        "product_id": "assembly_PSPENOPL2",
+        "workshop": "1",
+        "operation": "Разобрать лист",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_PSPENOPL2",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_PSPENOPL3": {
+        "product_id": "assembly_PSPENOPL3",
+        "workshop": "1",
+        "operation": "Разобрать лист",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_PSPENOPL3",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "raw_PIRATSHIP": {
+        "product_id": "raw_PIRATSHIP",
+        "workshop": "1",
+        "operation": "Взять со склада",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "assembly_PIRATSHIP": {
+        "product_id": "assembly_PIRATSHIP",
+        "workshop": "1",
+        "operation": "Собрать коробку",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "raw_PIRATSHIP",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "fg_BOXPIRATSHIP": {
+        "product_id": "fg_BOXPIRATSHIP",
+        "workshop": "1",
+        "operation": "Собрать коробку",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "assembly_PSPENOPL1",
+                "qty_per_unit": 1
+            },
+            {
+                "item_id": "assembly_PSPENOPL2",
+                "qty_per_unit": 1
+            },
+            {
+                "item_id": "assembly_PSPENOPL3",
+                "qty_per_unit": 1
+            },
+            {
+                "item_id": "assembly_PIRATSHIP",
+                "qty_per_unit": 1
+            },
+            {
+                "item_id": "assembly_PSHANDLE",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "assembly_PSHANDLE": {
+        "product_id": "assembly_PSHANDLE",
+        "workshop": "1",
+        "operation": "Разобрать лист",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "laser_PSHANDLE",
+                "qty_per_unit": 1
+            }
+        ]
+    }
+}

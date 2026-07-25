@@ -1,0 +1,54 @@
+{
+    "raw_PSPENOPL": {
+        "x": 93,
+        "y": 137
+    },
+    "laser_PSPENOPL3": {
+        "x": 364,
+        "y": 257
+    },
+    "laser_PSPENOPL2": {
+        "x": 362,
+        "y": 137
+    },
+    "laser_PSPENOPL1": {
+        "x": 360,
+        "y": 23
+    },
+    "raw_carton": {
+        "x": 99,
+        "y": 385
+    },
+    "laser_PSHANDLE": {
+        "x": 367,
+        "y": 385
+    },
+    "assembly_PSPENOPL1": {
+        "x": 624,
+        "y": 23
+    },
+    "assembly_PSPENOPL2": {
+        "x": 628,
+        "y": 136
+    },
+    "assembly_PSPENOPL3": {
+        "x": 631,
+        "y": 256
+    },
+    "raw_PIRATSHIP": {
+        "x": 97,
+        "y": 503
+    },
+    "assembly_PIRATSHIP": {
+        "x": 629,
+        "y": 498
+    },
+    "fg_BOXPIRATSHIP": {
+        "x": 1022,
+        "y": 247
+    },
+    "assembly_PSHANDLE": {
+        "x": 632,
+        "y": 385
+    }
+}

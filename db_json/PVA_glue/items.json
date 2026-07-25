@@ -3,42 +3,42 @@
         "id": "raw_paperA4",
         "name": "Бумага самоклеящаяся А4",
         "type": "raw",
-        "updated_at": "2026-07-22 08:33:32"
+        "updated_at": "2026-07-23 15:13:40"
     },
     "laser_sticker": {
         "id": "laser_sticker",
         "name": "Наклейка \"ПВА\"",
         "type": "semi",
-        "updated_at": "2026-07-22 08:33:32"
+        "updated_at": "2026-07-23 15:13:40"
     },
     "assembly_sticker": {
         "id": "assembly_sticker",
         "name": "Наклейка \"ПВА\" (Сборка)",
         "type": "semi",
-        "updated_at": "2026-07-22 08:33:32"
+        "updated_at": "2026-07-23 15:13:40"
     },
     "raw_bottle15": {
         "id": "raw_bottle15",
         "name": "Флакон 15мл",
         "type": "raw",
-        "updated_at": "2026-07-22 08:33:32"
+        "updated_at": "2026-07-23 15:13:40"
     },
     "assembly_bottle_glue": {
         "id": "assembly_bottle_glue",
         "name": "Флакон 15мл (наполненный)",
         "type": "semi",
-        "updated_at": "2026-07-22 08:33:32"
+        "updated_at": "2026-07-23 15:13:40"
     },
     "raw_glue": {
         "id": "raw_glue",
         "name": "Клей \"ПВА\"",
         "type": "raw",
-        "updated_at": "2026-07-22 08:33:32"
+        "updated_at": "2026-07-23 15:13:40"
     },
     "fg_glue_PVA": {
         "id": "fg_glue_PVA",
         "name": "Клей \"ПВА\" (готовый)",
         "type": "finished",
-        "updated_at": "2026-07-22 08:33:32"
+        "updated_at": "2026-07-23 15:13:40"
     }
 }

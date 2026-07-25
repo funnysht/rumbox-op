@@ -89,18 +89,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
 
         // 2. Сохраняем технологические карты (routings.json) в подпапку
         $routingsData = [];
+        $droppedDanglingInputs = []; // для сообщения пользователю, если что-то отфильтровали
         foreach ($data['routings'] as $route) {
+            $cleanInputs = [];
+            foreach ($route['input_items'] as $input) {
+                // Страховка от "призрачных" связей из конструктора (например, если узел
+                // переименовали, а ссылка на старый ID где-то не обновилась): ссылка на
+                // несуществующую деталь молча теряется, а не портит граф заказа при расчёте.
+                if (!isset($itemsData[$input['item_id']])) {
+                    $droppedDanglingInputs[] = $input['item_id'] . ' -> ' . $route['product_id'];
+                    continue;
+                }
+                $cleanInputs[] = [
+                    'item_id' => $input['item_id'],
+                    'qty_per_unit' => (float)$input['qty_per_unit']
+                ];
+            }
             $routingsData[$route['product_id']] = [
                 'product_id' => $route['product_id'],
                 'workshop' => $route['workshop'],
                 'operation' => $route['operation'],
                 'output_ratio' => (float)$route['output_ratio'],
-                'input_items' => array_map(function($input) {
-                    return [
-                        'item_id' => $input['item_id'],
-                        'qty_per_unit' => (float)$input['qty_per_unit']
-                    ];
-                }, $route['input_items'])
+                'input_items' => $cleanInputs
             ];
         }
         json_update_locked($currentProjectDir . '/routings.json', function(array &$current) use ($routingsData) {
@@ -122,12 +132,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             }
         }
 
-        echo json_encode(['status' => 'success', 'message' => 'Структура успешно изолирована и сохранена!']);
+        // 5. Заводим узлы графа на складах их цехов и на общих складах
+        // Идентификаторы складов согласно вашему справочнику workshops.json
+        $rawWorkshopId = 5; // Склад приёмки
+        $fgWorkshopId = 7;  // Склад Готовой Продукции
+
+        // 5.1. Сначала распределяем сырье (raw) и готовую продукцию (finished) по путям из базы
+        foreach ($itemsData as $itemId => $item) {
+            $type = $item['type'] ?? 'semi';
+            $itemName = $item['name'] ?? $itemId;
+
+            $warehouseFile = null;
+            if ($type === 'raw' && isset($WORKSHOPS_DB[$rawWorkshopId]['db'])) {
+                $warehouseFile = __DIR__ . '/' . ltrim($WORKSHOPS_DB[$rawWorkshopId]['db'], '/');
+            } elseif ($type === 'finished' && isset($WORKSHOPS_DB[$fgWorkshopId]['db'])) {
+                $warehouseFile = __DIR__ . '/' . ltrim($WORKSHOPS_DB[$fgWorkshopId]['db'], '/');
+            }
+
+            if ($warehouseFile !== null) {
+                json_update_locked($warehouseFile, function(array &$stock) use ($itemId, $itemName) {
+                    foreach ($stock as $node) {
+                        if (($node['id'] ?? null) === $itemId) {
+                            return; // такая позиция уже есть на складе — не трогаем
+                        }
+                    }
+                    $stock[] = ['id' => $itemId, 'name' => $itemName, 'qty' => 0];
+                });
+            }
+        }
+
+        // 5.2. Затем распределяем полуфабрикаты (semi) по складам их производственных цехов
+        foreach ($routingsData as $route) {
+            $productId = $route['product_id'];
+            $itemType = $itemsData[$productId]['type'] ?? 'semi';
+
+            if ($itemType === 'semi') {
+                $workshopId = (int)$route['workshop'];
+                if (!isset($WORKSHOPS_DB[$workshopId]['db'])) {
+                    continue; // цех не найден в справочнике — пропускаем, ничего не ломаем
+                }
+                
+                $warehouseFile = __DIR__ . '/' . ltrim($WORKSHOPS_DB[$workshopId]['db'], '/');
+                $itemName = $itemsData[$productId]['name'] ?? $productId;
+
+                json_update_locked($warehouseFile, function(array &$stock) use ($productId, $itemName) {
+                    foreach ($stock as $node) {
+                        if (($node['id'] ?? null) === $productId) {
+                            return; // такая позиция уже есть на складе — не трогаем
+                        }
+                    }
+                    $stock[] = ['id' => $productId, 'name' => $itemName, 'qty' => 0];
+                });
+            }
+        }
+
+        $message = 'Структура успешно изолирована и сохранена!';
+        if (!empty($droppedDanglingInputs)) {
+            $message .= ' Внимание: отброшены битые связи на несуществующие детали (' . implode(', ', $droppedDanglingInputs) . ') — перепроверьте эти узлы в конструкторе.';
+        }
+        echo json_encode(['status' => 'success', 'message' => $message]);
     } catch (Exception $e) {
         echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
     }
     exit;
 }
+
 // ==========================================
 // ПЕРЕХВАТ AJAX-ЗАПРОСА НА ЗАГРУЗКУ СТРУКТУРЫ (API ДЛЯ КОНСТРУКТОРА)
 // ==========================================
@@ -269,7 +338,7 @@ if (!isset($_SESSION['user'])): ?>
 
         <nav>
             <button class="tab-btn active" onclick="openTab(event, 'work-shift')">Смена</button>
-            <button class="tab-btn" onclick="openTab(event, 'monitor')">Склад</button>
+            <button class="tab-btn" onclick="openTab(event, 'stocks-tab')">Склад</button>
             <button class="tab-btn" onclick="openTab(event, 'orders-tab')">Заказы (ERP)</button>
             <button class="tab-btn" onclick="openTab(event, 'history-tab')">Логи</button>
             <?php if ($user_role === 'admin' || $_SESSION['user']['name'] === 'admin'): ?>
@@ -301,43 +370,9 @@ if (!isset($_SESSION['user'])): ?>
         </section>
 
         <!-- ВКЛАДКА: ОБЩИЙ МОНИТОР СКЛАДА -->
-        <section id="monitor" class="tab-content" style="display: none;">
-            <div class="search-container">
-                <input type="text" id="warehouse-search" placeholder="🔍 Начните писать название детали для фильтрации..." oninput="filterWarehouseItems()">
-            </div>
-
-            <div id="warehouse-lists">
-                <?php foreach ($WORKSHOPS_DB as $ws_id => $info): ?>
-                    <div class="workshop-section-group">
-                        <div class="workshop-divider-title"><?php echo htmlspecialchars($info['name']); ?></div>
-                        <div class="alert-zone">
-                            <?php 
-                            $ws_items = array_filter($all_items, function($item) use ($ws_id) {
-                                return (int)($item['workshop_id'] ?? 0) === (int)$ws_id;
-                            });
-
-                            if (!empty($ws_items)): 
-                                foreach ($ws_items as $item): 
-                                    $count = (int)$item['qty'];
-                                    $is_low = ($count < $critical_limit);
-                            ?>
-                                    <div class="alert-card <?php echo $is_low ? 'danger' : 'good'; ?>" data-name="<?php echo htmlspecialchars(mb_strtolower($item['name'])); ?>">
-                                        <h4><?php echo htmlspecialchars($item['name']); ?></h4>
-                                        <span class="count"><?php echo $count; ?> шт.</span>
-                                        <?php if ($is_low): ?>
-                                            <div class="warning-text">⚠️ Осталось мало</div>
-                                        <?php endif; ?>
-                                    </div>
-                                <?php endforeach; ?>
-                            <?php else: ?>
-                                <p style="color: var(--text-muted); font-style: italic; margin-left: 5px;">Нет позиций в этом цеху</p>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </section>
-
+  		<section id="stocks-tab" class="tab-content" style="display: none;">
+      		<?php include 'components/stocks.php'; ?>
+  		</section>
         <!-- ВКЛАДКА: ЖИЗНЕННЫЙ ЦИКЛ ЗАКАЗОВ (ERP) -->
         <section id="orders-tab" class="tab-content" style="display: none;">
             <?php include 'components/orders_view.php'; ?>
