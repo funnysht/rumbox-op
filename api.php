@@ -28,6 +28,23 @@ function getWorkshopsMap() {
     return $workshopsMap;
 }
 
+// Пишет одну строку в журнал "Логи" (вкладка История) — одна запись на одно
+// действие пользователя (клик "Сдать" / ручная корректировка), а не на каждое
+// внутреннее складское движение внутри processWarehouseTransfer.
+function append_history_log(string $type, $workshopId, string $orderId, string $itemName, float $qty): void {
+    update_json_locked(HISTORY_FILE, function(array &$logs) use ($type, $workshopId, $orderId, $itemName, $qty) {
+        $logs[] = [
+            'time' => date('Y-m-d H:i:s'),
+            'user' => $_SESSION['user']['name'] ?? 'Система',
+            'workshop' => $workshopId,
+            'order_id' => $orderId,
+            'item' => $itemName,
+            'qty' => $qty,
+            'type' => $type
+        ];
+    });
+}
+
 // --- ЗАГРУЗКА ФОТО К СТРОКЕ БРАКА (multipart/form-data, отдельная ветка ДО JSON-гейта) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'upload_defect_photo') {
     try {
@@ -243,6 +260,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                 error_log('processWarehouseTransfer (complete_task) failed: ' . $e->getMessage());
             }
 
+            // Запись в журнал "Логи" — тоже best-effort, сбой логирования не должен рушить сдачу
+            try {
+                append_history_log('production', $currentTask['workshop'], $data['order_id'], $currentTask['output_item_name'] ?? $currentTask['output_item_id'], (float)$data['qty']);
+            } catch (Exception $e) {
+                error_log('append_history_log (complete_task) failed: ' . $e->getMessage());
+            }
+
             echo json_encode([
                 'success' => true,
                 'updated_produced' => $currentTask['qty_produced'],
@@ -312,6 +336,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                     ];
                 }
             });
+
+            // Годную часть тоже логируем в общий журнал (брак уже записан выше, в DEFECTS_FILE)
+            if ($qtyGood > 0.0001) {
+                try {
+                    append_history_log('production', $currentTask['workshop'], $orderId, $currentTask['output_item_name'] ?? $currentTask['output_item_id'], $qtyGood);
+                } catch (Exception $e) {
+                    error_log('append_history_log (complete_task_with_defects) failed: ' . $e->getMessage());
+                }
+            }
 
             echo json_encode([
                 'success' => true,
@@ -493,9 +526,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                 throw new Exception("Недостаточно параметров.");
             }
             $projectDir = __DIR__ . '/db_json/' . preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+
+            // Запоминаем значение ДО правки, чтобы залогировать не абсолютное число,
+            // а именно дельту — так колонка "Кол-во" в логах остаётся единообразной
+            // (со знаком, как и обычная сдача)
+            $ordersFileForLog = $projectDir . '/orders.json';
+            $ordersBefore = json_read_locked($ordersFileForLog, []);
+            $qtyBefore = (float)($ordersBefore[$data['order_id']]['tasks'][$data['task_id']]['qty_produced'] ?? 0);
+
             $core = new ProductionCore($projectDir);
             $updatedOrder = $core->updateTaskProgress($data['order_id'], $data['task_id'], (float)$data['qty']);
-            $status = $updatedOrder['tasks'][$data['task_id']]['status'] ?? 'READY';
+            $currentTask = $updatedOrder['tasks'][$data['task_id']];
+            $status = $currentTask['status'] ?? 'READY';
+
+            $delta = (float)$currentTask['qty_produced'] - $qtyBefore;
+            if (abs($delta) > 0.0001) {
+                try {
+                    append_history_log('correction', $currentTask['workshop'], $data['order_id'], $currentTask['output_item_name'] ?? $currentTask['output_item_id'], $delta);
+                } catch (Exception $e) {
+                    error_log('append_history_log (update_task_qty) failed: ' . $e->getMessage());
+                }
+            }
 
             echo json_encode(['success' => true, 'status' => $status]);
             exit;

@@ -2,7 +2,7 @@
     {
         "id": "assembly_PSPENOPL1",
         "name": "PSPENOPL1 (сборка)",
-        "qty": 0
+        "qty": 4
     },
     {
         "id": "assembly_PSPENOPL2",
@@ -12,6 +12,11 @@
     {
         "id": "assembly_PSPENOPL3",
         "name": "PSPENOPL3 (сборка)",
+        "qty": 0
+    },
+    {
+        "id": "raw_PIRATSHIP",
+        "name": "Коробка Пиратский Корабль",
         "qty": 0
     },
     {
@@ -27,17 +32,7 @@
     {
         "id": "laser_PSPENOPL1",
         "name": "PSPENOPL1 (лазер)",
-        "qty": 10
-    },
-    {
-        "id": "laser_PSPENOPL2",
-        "name": "PSPENOPL2 (лазер)",
-        "qty": 15
-    },
-    {
-        "id": "laser_PSPENOPL3",
-        "name": "PSPENOPL3 (лазер)",
-        "qty": 10
+        "qty": 4
     },
     {
         "id": "laser_PSHANDLE",

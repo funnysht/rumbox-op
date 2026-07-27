@@ -1,10 +1,10 @@
 {
-    "ORD-6A64216618C44": {
-        "order_id": "ORD-6A64216618C44",
+    "ORD-6A64B9ECCC18F": {
+        "order_id": "ORD-6A64B9ECCC18F",
         "product_id": "fg_BOXPIRATSHIP",
         "product_name": "Упаковочная коробка (готовая)",
         "target_qty": 10,
-        "created_at": "2026-07-25 02:37:26",
+        "created_at": "2026-07-25 13:28:12",
         "tasks": {
             "TASK_FG_BOXPIRATSHIP_1": {
                 "task_id": "TASK_FG_BOXPIRATSHIP_1",
@@ -58,7 +58,7 @@
                 "output_item_id": "assembly_PSPENOPL1",
                 "output_item_name": "PSPENOPL1 (сборка)",
                 "qty_to_produce": 10,
-                "qty_produced": 0,
+                "qty_produced": 4,
                 "output_ratio": 1,
                 "depends_on": [
                     "TASK_LASER_PSPENOPL1_4"
@@ -70,7 +70,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "WAITING"
             },
             "TASK_LASER_PSPENOPL1_4": {
                 "task_id": "TASK_LASER_PSPENOPL1_4",
@@ -79,7 +79,7 @@
                 "output_item_id": "laser_PSPENOPL1",
                 "output_item_name": "PSPENOPL1 (лазер)",
                 "qty_to_produce": 10,
-                "qty_produced": 5,
+                "qty_produced": 4,
                 "output_ratio": 1,
                 "depends_on": [
                     "TASK_RAW_PSPENOPL_4"
@@ -125,7 +125,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "WAITING"
             },
             "TASK_LASER_PSPENOPL2_4": {
                 "task_id": "TASK_LASER_PSPENOPL2_4",
@@ -134,7 +134,7 @@
                 "output_item_id": "laser_PSPENOPL2",
                 "output_item_name": "PSPENOPL2 (лазер)",
                 "qty_to_produce": 10,
-                "qty_produced": 5,
+                "qty_produced": 0,
                 "output_ratio": 1,
                 "depends_on": [
                     "TASK_RAW_PSPENOPL_4"
@@ -280,6 +280,6 @@
                 "status": "COMPLETED"
             }
         },
-        "deadline": "2026-07-25"
+        "deadline": "2026-08-01"
     }
 }

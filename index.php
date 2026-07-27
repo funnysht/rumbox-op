@@ -133,9 +133,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
         }
 
         // 5. Заводим узлы графа на складах их цехов и на общих складах
-        // Идентификаторы складов согласно вашему справочнику workshops.json
-        $rawWorkshopId = 5; // Склад приёмки
-        $fgWorkshopId = 7;  // Склад Готовой Продукции
+        // Идентификаторы складов — те же константы, что использует ProductionCore
+        // при списании/приёмке (processWarehouseTransfer), чтобы не разъезжались
+        $rawWorkshopId = ProductionCore::RAW_WAREHOUSE_ID;
+        $fgWorkshopId = ProductionCore::FG_WAREHOUSE_ID;
 
         // 5.1. Сначала распределяем сырье (raw) и готовую продукцию (finished) по путям из базы
         foreach ($itemsData as $itemId => $item) {
@@ -161,12 +162,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             }
         }
 
-        // 5.2. Затем распределяем полуфабрикаты (semi) по складам их производственных цехов
+        // 5.2. Затем распределяем полуфабрикаты (semi) И СЫРЬЁ (raw) по складам их
+        // производственных цехов. Для raw это важно ОТДЕЛЬНО от 5.1: 5.1 заводит
+        // позицию на ЦЕНТРАЛЬНОМ складе приёмки (откуда её физически забирают),
+        // а здесь — в цехе, КУДА её забирают операцией "Взять со склада" (именно
+        // туда processWarehouseTransfer теперь кладёт материал при сдаче этой
+        // задачи, а следующая операция потом списывает его уже отсюда, а не
+        // напрямую с центрального склада).
         foreach ($routingsData as $route) {
             $productId = $route['product_id'];
             $itemType = $itemsData[$productId]['type'] ?? 'semi';
 
-            if ($itemType === 'semi') {
+            if ($itemType === 'semi' || $itemType === 'raw') {
                 $workshopId = (int)$route['workshop'];
                 if (!isset($WORKSHOPS_DB[$workshopId]['db'])) {
                     continue; // цех не найден в справочнике — пропускаем, ничего не ломаем

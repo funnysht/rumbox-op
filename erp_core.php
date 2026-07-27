@@ -555,12 +555,38 @@ class ProductionCore {
      * сохранён к моменту вызова этого метода).
      */
     private const DEFECT_ISOLATOR_WORKSHOP_ID = 8;
-	private const RAW_WAREHOUSE_ID = 5;         // Склад приёмки
-    private const FG_WAREHOUSE_ID = 7;          // Склад Готовой Продукции
+	public const RAW_WAREHOUSE_ID = 5;         // Склад приёмки
+    public const FG_WAREHOUSE_ID = 7;          // Склад Готовой Продукции
  	/**
       * ==========================================
       * АВТОМАТИЧЕСКОЕ СПИСАНИЕ / ПРИЁМКА ПО СКЛАДАМ
       * ==========================================
+      * Ключевой принцип: деталь нельзя ПЕРЕМЕСТИТЬ ("списать здесь, приходовать
+      * там") раньше, чем она вообще появилась на исходном складе. Для сырья
+      * (тип "raw") она уже физически лежит на центральном складе приёмки — эту
+      * связку можно перемещать сразу. А вот для полуфабриката ("semi") это
+      * НЕПРАВДА: он производится ПРЯМО СЕЙЧАС, его раньше в текущем цехе не
+      * было вообще — значит, сначала его нужно там СОЗДАТЬ (qty+), и только
+      * ПОТОМ смотреть, куда он идёт по графу дальше, и ПЕРЕМЕЩАТЬ. Раньше это
+      * было одним прямым списанием без предварительного создания — запись в
+      * цехе проваливалась в минус, хотя её там никто и не заводил.
+      *
+      *   1) 'raw'      — перемещение: с центрального склада приёмки → в цех
+      *                   операции "Взять со склада" (сама она ничего не
+      *                   производит, просто физически переносит материал).
+      *   2) raw-инпуты — списание из ТЕКУЩЕГО цеха (куда их положил шаг 1
+      *                   предыдущей операции), а не с центрального склада
+      *                   напрямую — иначе получилось бы двойное списание.
+      *   3) 'finished' — создание сразу на складе готовой продукции (дальше
+      *                   по графу двигать уже некуда).
+      *   4) 'semi'     — СНАЧАЛА создание в текущем цехе (то, что реально
+      *                   произвели — годное и брак вместе), ПОТОМ перемещение:
+      *                   годное — на склад(ы) следующего цеха по графу, брак —
+      *                   в "Изолятор брака".
+      *
+      * Намеренно best-effort: если склад какого-то цеха не найден в реестре —
+      * просто пропускаем этот шаг, не роняя всю сдачу задачи (граф заказа уже
+      * сохранён к моменту вызова этого метода).
       */
 	public function processWarehouseTransfer(array $task, float $qtyGood, float $qtyDefect = 0.0): void {
     $totalQty = $qtyGood + $qtyDefect;
@@ -577,50 +603,73 @@ class ProductionCore {
     $outputItemType = $this->items[$outputItemId]['type'] ?? 'semi';
     $currentWorkshopId = (int)($task['workshop'] ?? 0);
     $workshopsMap = $this->loadWorkshopsRegistry();
+    $currentDb = $workshopsMap[$currentWorkshopId]['db'] ?? null;
+    $isolatorDb = $workshopsMap[self::DEFECT_ISOLATOR_WORKSHOP_ID]['db'] ?? null;
 
-    // 1. НАЧИСЛЕНИЕ ГОТОВОЙ ПРОДУКЦИИ (finished)
-    if ($outputItemType === 'finished' && $qtyGood > 0.0001) {
-        if (isset($workshopsMap[self::FG_WAREHOUSE_ID]['db'])) {
-            $this->adjustWarehouseQty($workshopsMap[self::FG_WAREHOUSE_ID]['db'], $outputItemId, $qtyGood, $outputItemName);
+    // 1. СЫРЬЁ ('raw'): не производство, а ПЕРЕМЕЩЕНИЕ — материал уже физически
+    // лежит на центральном складе приёмки, эта операция просто везёт его в цех.
+    // Брак на этом шаге (испортили прямо при выдаче) — сразу в изолятор, минуя цех.
+    if ($outputItemType === 'raw') {
+        $rawDb = $workshopsMap[self::RAW_WAREHOUSE_ID]['db'] ?? null;
+        if ($rawDb !== null) {
+            if ($qtyGood > 0.0001 && $currentDb !== null) {
+                self::moveStockQty($rawDb, [$currentDb], $outputItemId, $qtyGood, $outputItemName);
+            }
+            if ($qtyDefect > 0.0001 && $isolatorDb !== null) {
+                self::moveStockQty($rawDb, [$isolatorDb], $outputItemId, $qtyDefect, $outputItemName);
+            }
         }
+        return; // у "raw"-задачи нет собственных инпутов и дальнейшей логики — на этом всё
     }
 
-    // 2. СПИСАНИЕ СЫРЬЯ (raw) ИЗ ИНПУТОВ
+    // 2. СПИСАНИЕ RAW-ИНПУТОВ ЭТОЙ ЗАДАЧИ — из ТЕКУЩЕГО цеха, куда их положил
+    // шаг 1 предыдущей операции "Взять со склада" (а не с центрального склада
+    // напрямую — тот уже был списан один раз именно там).
     foreach ($task['inputs'] as $input) {
         $inputId = $input['item_id'];
         $inputType = $this->items[$inputId]['type'] ?? null;
 
-        if ($inputType === 'raw') {
+        if ($inputType === 'raw' && $currentDb !== null) {
             $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
             $consumedRaw = $qtyPerUnit * $totalQty;
             $inputName = $input['name'] ?? $inputId;
-            
-            if (isset($workshopsMap[self::RAW_WAREHOUSE_ID]['db'])) {
-                $this->adjustWarehouseQty($workshopsMap[self::RAW_WAREHOUSE_ID]['db'], $inputId, -$consumedRaw, $inputName);
-            }
+            self::adjustWarehouseQtyStatic($currentDb, $inputId, -$consumedRaw, $inputName);
         }
     }
 
-    // 3. ЛОГИКА ДЛЯ ПОЛУФАБРИКАТОВ (semi) - межцеховые перемещения
-    if ($outputItemType === 'semi') {
-        // Списываем со склада текущего цеха
-        if (isset($workshopsMap[$currentWorkshopId]['db'])) {
-            $this->adjustWarehouseQty($workshopsMap[$currentWorkshopId]['db'], $outputItemId, -$totalQty, $outputItemName);
+    // 3. ГОТОВАЯ ПРОДУКЦИЯ ('finished') — создаём сразу на складе ГП, дальше
+    // по графу двигать уже некуда. Брак — в изолятор, тоже созданием (эта
+    // деталь тоже физически не существовала нигде до этого момента).
+    if ($outputItemType === 'finished') {
+        if ($qtyGood > 0.0001 && isset($workshopsMap[self::FG_WAREHOUSE_ID]['db'])) {
+            self::createStockQty($workshopsMap[self::FG_WAREHOUSE_ID]['db'], $outputItemId, $qtyGood, $outputItemName);
         }
+        if ($qtyDefect > 0.0001 && $isolatorDb !== null) {
+            self::createStockQty($isolatorDb, $outputItemId, $qtyDefect, $outputItemName);
+        }
+    }
 
-        // Годное приходуем на склад(ы) следующего цеха
+    // 4. ПОЛУФАБРИКАТЫ ('semi') — СНАЧАЛА создание в текущем цехе (то, что
+    // реально произвели — годное и брак вместе), ПОТОМ перемещение: годное —
+    // дальше по графу, брак — в изолятор.
+    if ($outputItemType === 'semi' && $currentDb !== null) {
+        self::createStockQty($currentDb, $outputItemId, $totalQty, $outputItemName);
+
         if ($qtyGood > 0.0001) {
+            $nextDbs = [];
             foreach ($this->findDownstreamWorkshops($outputItemId) as $nextWsId) {
                 if (isset($workshopsMap[$nextWsId]['db'])) {
-                    $this->adjustWarehouseQty($workshopsMap[$nextWsId]['db'], $outputItemId, $qtyGood, $outputItemName);
+                    $nextDbs[] = $workshopsMap[$nextWsId]['db'];
                 }
             }
+            if (!empty($nextDbs)) {
+                self::moveStockQty($currentDb, $nextDbs, $outputItemId, $qtyGood, $outputItemName);
+            }
         }
-    }
 
-    // 4. ИЗОЛЯТОР БРАКА
-    if ($qtyDefect > 0.0001 && isset($workshopsMap[self::DEFECT_ISOLATOR_WORKSHOP_ID]['db'])) {
-        $this->adjustWarehouseQty($workshopsMap[self::DEFECT_ISOLATOR_WORKSHOP_ID]['db'], $outputItemId, $qtyDefect, $outputItemName);
+        if ($qtyDefect > 0.0001 && $isolatorDb !== null) {
+            self::moveStockQty($currentDb, [$isolatorDb], $outputItemId, $qtyDefect, $outputItemName);
+        }
     }
 }
     /**
@@ -643,10 +692,14 @@ class ProductionCore {
 
     /**
      * Читает справочник цехов (data/workshops.json) — общий для всех проектов файл,
-     * лежит на 2 уровня выше папки проекта (db_json/<folder> -> db_json -> корень сайта).
+     * лежит в том же корне сайта, что и сам erp_core.php.
      */
     private function loadWorkshopsRegistry(): array {
-        $file = dirname($this->storageDir, 2) . '/data/workshops.json';
+        return self::loadWorkshopsRegistryStatic();
+    }
+
+    public static function loadWorkshopsRegistryStatic(): array {
+        $file = __DIR__ . '/data/workshops.json';
         $raw = json_read_locked($file, []);
         $map = [];
         foreach ($raw as $ws) {
@@ -666,7 +719,11 @@ class ProductionCore {
      * на лету, чтобы движение материала не терялось молча.
      */
     private function adjustWarehouseQty(string $relativeDbPath, string $itemId, float $delta, string $itemName = ''): void {
-        $absPath = dirname($this->storageDir, 2) . '/' . ltrim($relativeDbPath, '/');
+        self::adjustWarehouseQtyStatic($relativeDbPath, $itemId, $delta, $itemName);
+    }
+
+    public static function adjustWarehouseQtyStatic(string $relativeDbPath, string $itemId, float $delta, string $itemName = ''): void {
+        $absPath = __DIR__ . '/' . ltrim($relativeDbPath, '/');
         json_update_locked($absPath, function(array &$stock) use ($itemId, $delta, $itemName) {
             foreach ($stock as &$node) {
                 if (($node['id'] ?? null) === $itemId) {
@@ -681,6 +738,46 @@ class ProductionCore {
                 'qty' => $delta
             ];
         });
+    }
+
+    /**
+     * ==========================================
+     * ПЕРЕИСПОЛЬЗУЕМЫЕ ПРИМИТИВЫ СКЛАДА: "СОЗДАНИЕ" И "ПЕРЕМЕЩЕНИЕ"
+     * ==========================================
+     * Осознанно разделены на два разных действия, а не одно "списать-приходовать":
+     *   - createStockQty()  — деталь СОЗДАЁТСЯ (появляется) на складе конкретного
+     *     цеха. Используется, когда позиции там раньше не было вообще — то есть
+     *     когда её физически ещё никто туда не добавлял (например, только что
+     *     произвели).
+     *   - moveStockQty()    — деталь УЖЕ ЕСТЬ на одном складе и физически
+     *     переезжает на другой (или сразу на несколько — при ветвлении графа
+     *     деталь может кормить несколько следующих цехов).
+     * Оба — public static, не требуют создания ProductionCore и НЕ завязаны на
+     * заказы/задачи — ими можно пользоваться и для ручных операций (приёмка,
+     * инвентаризация, перемещение остатков между цехами вручную и т.п.).
+     */
+    public static function createStockQty(string $relativeDbPath, string $itemId, float $qty, string $itemName = ''): void {
+        if ($qty <= 0.0001) {
+            return;
+        }
+        self::adjustWarehouseQtyStatic($relativeDbPath, $itemId, $qty, $itemName);
+    }
+
+    /**
+     * @param string|array $toRelativeDbPaths Один путь или массив путей — если деталь
+     *        должна приходоваться сразу в несколько цехов (ветвление графа).
+     */
+    public static function moveStockQty(string $fromRelativeDbPath, $toRelativeDbPaths, string $itemId, float $qty, string $itemName = ''): void {
+        if ($qty <= 0.0001) {
+            return;
+        }
+        if (is_string($toRelativeDbPaths)) {
+            $toRelativeDbPaths = [$toRelativeDbPaths];
+        }
+        self::adjustWarehouseQtyStatic($fromRelativeDbPath, $itemId, -$qty, $itemName);
+        foreach ($toRelativeDbPaths as $toPath) {
+            self::adjustWarehouseQtyStatic($toPath, $itemId, $qty, $itemName);
+        }
     }
 
     /**

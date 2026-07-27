@@ -145,5 +145,23 @@
         "workshop": 1,
         "item": "Произведено: Сборка (+1), списано: Сборка (-1)",
         "qty": 1
+    },
+    {
+        "time": "2026-07-27 19:11:41",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A64B9ECCC18F",
+        "item": "PSHANDLE (лазер)",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-27 19:16:53",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A64B9ECCC18F",
+        "item": "PSPENOPL1 (сборка)",
+        "qty": 4,
+        "type": "production"
     }
 ]
