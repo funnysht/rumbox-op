@@ -67,6 +67,27 @@ $typeLabels = [
     'correction' => ['label' => 'Коррекция', 'color' => '#60a5fa'],
     'defect'     => ['label' => 'Брак', 'color' => '#f87171'],
 ];
+
+// Тот же список, но в форме, в которой его отдаёт get_history_logs (с уже
+// резолвленным workshop_name вместо сырого id) — чтобы посеять снепшот для
+// поллинга и не перерисовывать таблицу зря на первом же тике
+$logsForJs = array_map(function($log) use ($WORKSHOPS_DB) {
+    $ws_id = $log['workshop'];
+    if (is_numeric($ws_id) && $ws_id !== '') {
+        $ws_name = $WORKSHOPS_DB[(int)$ws_id]['name'] ?? "Цех #$ws_id";
+    } else {
+        $ws_name = !empty($ws_id) ? $ws_id : 'Не указан';
+    }
+    return [
+        'time' => $log['time'],
+        'user' => $log['user'],
+        'workshop_name' => $ws_name,
+        'order_id' => $log['order_id'],
+        'item' => $log['item'],
+        'qty' => $log['qty'],
+        'type' => $log['type']
+    ];
+}, $logs);
 ?>
 <div class="history-wrapper">
     <h2>📋 История операций (Логи)</h2>
@@ -84,7 +105,7 @@ $typeLabels = [
                     <th>Кол-во</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="history-log-body">
                 <?php if (!empty($logs)): ?>
                     <?php foreach ($logs as $log): ?>
                         <?php
@@ -117,7 +138,7 @@ $typeLabels = [
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?>
-                    <tr>
+                    <tr id="history-empty-row">
                         <td colspan="7" style="text-align:center; color:var(--text-muted);">История операций пока пуста.</td>
                     </tr>
                 <?php endif; ?>
@@ -125,3 +146,73 @@ $typeLabels = [
         </table>
     </div>
 </div>
+
+<script>
+// ==========================================
+// ЖИВОЕ ОБНОВЛЕНИЕ: вкладка "Логи" — журнал только для чтения, поэтому здесь
+// не нужна щадящая точечная правка отдельных строк (нет ни открытых меню, ни
+// полей ввода, которые можно случайно сбить) — при обнаружении изменения
+// (см. общий поллинг в script.js) просто перерисовываем всю таблицу целиком.
+// ==========================================
+const HISTORY_TYPE_LABELS = {
+    production: { label: 'Сдача', color: '#4ade80' },
+    correction: { label: 'Коррекция', color: '#60a5fa' },
+    defect: { label: 'Брак', color: '#f87171' }
+};
+
+function escapeHtmlHistory(str) {
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+function renderLogRowJS(log) {
+    const typeInfo = HISTORY_TYPE_LABELS[log.type] || { label: log.type, color: '#a1a1aa' };
+    const rowBg = log.type === 'defect' ? 'background: rgba(248, 113, 113, 0.06);' : '';
+    const qty = parseFloat(log.qty || 0);
+    const qtyColor = qty < 0 ? '#f87171' : '#4ade80';
+    const orderCell = log.order_id
+        ? `<span style="font-family: monospace; color: #ff9800;">${escapeHtmlHistory(log.order_id)}</span>`
+        : `<span style="color: var(--text-muted);">—</span>`;
+
+    return `
+        <tr class="log-row" style="${rowBg}">
+            <td class="log-time">${escapeHtmlHistory(log.time)}</td>
+            <td><strong>${escapeHtmlHistory(log.user)}</strong></td>
+            <td><span class="badge">${escapeHtmlHistory(log.workshop_name)}</span></td>
+            <td>${orderCell}</td>
+            <td>${escapeHtmlHistory(log.item)}</td>
+            <td><span class="badge" style="background: ${typeInfo.color}22; color: ${typeInfo.color}; border: 1px solid ${typeInfo.color}44;">${escapeHtmlHistory(typeInfo.label)}</span></td>
+            <td class="log-qty" style="color: ${qtyColor};">${qty > 0 ? '+' + qty : qty} шт.</td>
+        </tr>`;
+}
+
+let __historyLogsSnapshot = <?php echo json_encode(json_encode($logsForJs, JSON_UNESCAPED_UNICODE), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+
+function pollHistoryLogs() {
+    const tbody = document.getElementById('history-log-body');
+    if (!tbody) return; // вкладка "Логи" не отрендерена на этой странице
+
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_history_logs' })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) return;
+
+        const signature = JSON.stringify(data.logs);
+        if (signature === __historyLogsSnapshot) {
+            return; // ничего не поменялось — не трогаем DOM
+        }
+        __historyLogsSnapshot = signature;
+
+        if (data.logs.length === 0) {
+            tbody.innerHTML = '<tr id="history-empty-row"><td colspan="7" style="text-align:center; color:var(--text-muted);">История операций пока пуста.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = data.logs.map(renderLogRowJS).join('');
+    })
+    .catch(e => console.log('Фоновый поллинг логов: ', e));
+}
+</script>

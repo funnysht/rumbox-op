@@ -231,7 +231,7 @@
                 "output_item_id": "assembly_PSHANDLE",
                 "output_item_name": "PSHANDLE (сборка)",
                 "qty_to_produce": 10,
-                "qty_produced": 0,
+                "qty_produced": 10,
                 "output_ratio": 1,
                 "depends_on": [
                     "TASK_LASER_PSHANDLE_4"
@@ -243,7 +243,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "COMPLETED"
             },
             "TASK_LASER_PSHANDLE_4": {
                 "task_id": "TASK_LASER_PSHANDLE_4",

@@ -161,8 +161,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             exit;
         }
 
-        // ЖИВОЕ ОБНОВЛЕНИЕ: лёгкий "пульс" — просто mtime всех orders.json, без парсинга JSON.
-        // Фронтенд дёргает это часто (раз в 3 сек), поэтому тут не должно быть ничего тяжелее stat().
+        // ЖИВОЕ ОБНОВЛЕНИЕ: лёгкий "пульс" — просто mtime всех orders.json (плюс
+        // журналов истории/брака — от них тоже зависит вкладка "Логи"), без
+        // парсинга JSON. Фронтенд дёргает это часто (раз в 3 сек), поэтому тут
+        // не должно быть ничего тяжелее stat().
         if ($action === 'check_updates') {
             $dbJsonDir = __DIR__ . '/db_json';
             $version = 0;
@@ -176,7 +178,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                     }
                 }
             }
+            foreach ([HISTORY_FILE, DEFECTS_FILE] as $logFile) {
+                if (file_exists($logFile)) {
+                    $mtime = filemtime($logFile);
+                    if ($mtime > $version) $version = $mtime;
+                }
+            }
             echo json_encode(['success' => true, 'version' => $version]);
+            exit;
+        }
+
+        // ЖИВОЕ ОБНОВЛЕНИЕ: вкладка "Логи" — та же логика объединения двух
+        // источников (HISTORY_FILE + DEFECTS_FILE), что и в components/history.php
+        // при первой отрисовке, но в виде JSON для поллинга.
+        if ($action === 'get_history_logs') {
+            $production_logs = load_json(HISTORY_FILE);
+            $defect_logs = load_json(DEFECTS_FILE);
+
+            $logs = [];
+            foreach ($production_logs as $log) {
+                $wsId = $log['workshop'] ?? '';
+                $logs[] = [
+                    'time' => $log['time'] ?? '',
+                    'user' => $log['user'] ?? 'Система',
+                    'workshop_name' => is_numeric($wsId) && $wsId !== '' ? ($WORKSHOPS_DB[(int)$wsId]['name'] ?? "Цех #$wsId") : (!empty($wsId) ? $wsId : 'Не указан'),
+                    'order_id' => $log['order_id'] ?? '',
+                    'item' => $log['item'] ?? '',
+                    'qty' => (float)($log['qty'] ?? 0),
+                    'type' => $log['type'] ?? 'production'
+                ];
+            }
+            foreach ($defect_logs as $log) {
+                $itemLabel = $log['item_name'] ?? '';
+                if (!empty($log['reason'])) {
+                    $itemLabel .= ' — ' . $log['reason'];
+                }
+                $wsId = $log['reported_by_workshop'] ?? '';
+                $logs[] = [
+                    'time' => $log['created_at'] ?? '',
+                    'user' => $log['reported_by_name'] ?? 'Система',
+                    'workshop_name' => is_numeric($wsId) && $wsId !== '' ? ($WORKSHOPS_DB[(int)$wsId]['name'] ?? "Цех #$wsId") : (!empty($wsId) ? $wsId : 'Не указан'),
+                    'order_id' => $log['order_id'] ?? '',
+                    'item' => $itemLabel,
+                    'qty' => -1 * (float)($log['qty'] ?? 0),
+                    'type' => 'defect'
+                ];
+            }
+
+            usort($logs, function($a, $b) {
+                return strtotime($b['time'] ?? '') - strtotime($a['time'] ?? '');
+            });
+
+            echo json_encode(['success' => true, 'logs' => $logs]);
             exit;
         }
 

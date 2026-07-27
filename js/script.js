@@ -186,6 +186,7 @@ document.addEventListener('click', function() {
                 // Если вкладки нет на странице — функции просто не существует, и мы её пропускаем.
                 if (typeof pollGlobalOrders === 'function') pollGlobalOrders();
                 if (typeof pollMyTasks === 'function') pollMyTasks();
+                if (typeof pollHistoryLogs === 'function') pollHistoryLogs();
             }
         })
         .catch(() => { /* сетевые сбои поллинга не показываем пользователю */ })

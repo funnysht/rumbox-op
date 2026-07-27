@@ -163,5 +163,14 @@
         "item": "PSPENOPL1 (сборка)",
         "qty": 4,
         "type": "production"
+    },
+    {
+        "time": "2026-07-27 19:23:34",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A64B9ECCC18F",
+        "item": "PSHANDLE (сборка)",
+        "qty": 10,
+        "type": "production"
     }
 ]
