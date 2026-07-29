@@ -585,6 +585,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             exit;
         }
 
+        // Настройки профиля (вкладка "Настройки") — цех, аватар, пароль.
+        // Раньше это была связка load_json()+save_json() с окном гонки между ними —
+        // теперь одна блокировка на весь цикл "прочитать → изменить → записать",
+        // как и везде в проекте.
+        if ($action === 'update_profile') {
+            $newWorkshop = (int)($data['workshop'] ?? 0);
+            $newAvatar = trim((string)($data['avatar'] ?? '👤'));
+            $newPassword = trim((string)($data['password'] ?? ''));
+
+            if (!array_key_exists($newWorkshop, $WORKSHOPS_DB)) {
+                throw new Exception("Выбран неверный цех.");
+            }
+
+            $userId = $_SESSION['user']['id'];
+            $found = false;
+            update_json_locked(USERS_FILE, function(array &$users) use ($userId, $newWorkshop, $newAvatar, $newPassword, &$found) {
+                foreach ($users as &$u) {
+                    if ($u['id'] == $userId) {
+                        $u['current_workshop'] = $newWorkshop;
+                        $u['avatar'] = $newAvatar;
+                        if ($newPassword !== '') {
+                            $u['password'] = $newPassword;
+                        }
+                        $found = true;
+                        break;
+                    }
+                }
+            });
+
+            if (!$found) {
+                throw new Exception("Пользователь не найден в базе данных.");
+            }
+
+            // Сессию обновляем сразу же — иначе следующий же AJAX-запрос (например,
+            // поллинг "Смены") ещё увидит старый цех до конца текущего запроса
+            $_SESSION['user']['current_workshop'] = $newWorkshop;
+            $_SESSION['user']['avatar'] = $newAvatar;
+            if ($newPassword !== '') {
+                $_SESSION['user']['password'] = $newPassword;
+            }
+
+            echo json_encode([
+                'success' => true,
+                'workshop_id' => $newWorkshop,
+                'workshop_name' => $WORKSHOPS_DB[$newWorkshop]['name'] ?? '',
+                'avatar' => $newAvatar
+            ]);
+            exit;
+        }
+
         // 2. Создание нового заказа
         if ($action === 'create_order') {
             if (empty($data['folder']) || empty($data['product_id']) || empty($data['quantity'])) {

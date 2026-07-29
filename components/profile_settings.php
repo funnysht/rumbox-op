@@ -3,10 +3,11 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$profile_error = '';
-$profile_success = '';
-
-// Вычисляем текущий ID цеха для корректного select
+// Вычисляем текущий ID цеха для корректного select при первой отрисовке.
+// Сама отправка формы теперь идёт через AJAX (см. скрипт в конце файла) — без
+// перезагрузки страницы, без POST-обработчика тут: логика сохранения
+// переехала в api.php (action=update_profile), с атомарной блокировкой
+// USERS_FILE вместо старой связки load_json()+save_json().
 $current_raw = $_SESSION['user']['current_workshop'] ?? 1;
 $current_ws_id = 1;
 if (is_numeric($current_raw)) {
@@ -19,67 +20,18 @@ if (is_numeric($current_raw)) {
         }
     }
 }
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
-    $new_workshop = (int)($_POST['user_workshop'] ?? 1);
-    $new_avatar = trim($_POST['user_avatar'] ?? '👤');
-    $new_password = trim($_POST['user_password'] ?? '');
-    
-    if (array_key_exists($new_workshop, $WORKSHOPS_DB)) {
-        $users = load_json(USERS_FILE);
-        $user_id = $_SESSION['user']['id'];
-        $updated = false;
-        
-        foreach ($users as &$u) {
-            if ($u['id'] == $user_id) {
-                // Обновляем цех и аватар
-                $u['current_workshop'] = $new_workshop;
-                $u['avatar'] = $new_avatar;
-                
-                $_SESSION['user']['current_workshop'] = $new_workshop;
-                $_SESSION['user']['avatar'] = $new_avatar;
-                
-                // Если введен новый пароль — обновляем и его
-                if (!empty($new_password)) {
-                    $u['password'] = $new_password;
-                    $_SESSION['user']['password'] = $new_password;
-                }
-                
-                $updated = true;
-                break;
-            }
-        }
-        
-        if ($updated) {
-            save_json(USERS_FILE, $users);
-            $profile_success = "Профиль успешно обновлён!";
-            $current_ws_id = $new_workshop;
-        } else {
-            $profile_error = "Пользователь не найден в базе данных.";
-        }
-    } else {
-        $profile_error = "Выбран неверный цех.";
-    }
-}
 ?>
 
 <div class="profile-settings-wrapper">
     <h2>⚙️ Настройки профиля сотрудника</h2>
-    
-    <?php if (!empty($profile_error)): ?>
-        <div class="alert-card danger" style="padding:10px; margin-bottom:15px;"><?php echo htmlspecialchars($profile_error); ?></div>
-    <?php endif; ?>
-    <?php if (!empty($profile_success)): ?>
-        <div class="alert-card good" style="padding:10px; margin-bottom:15px;"><?php echo htmlspecialchars($profile_success); ?></div>
-    <?php endif; ?>
+
+    <div id="profile-settings-message" style="display: none; padding: 10px; margin-bottom: 15px; border-radius: 6px;"></div>
 
     <div class="card">
-        <form method="POST" action="<?php echo htmlspecialchars($_SERVER['REQUEST_URI']); ?>">
-            <input type="hidden" name="update_profile" value="1">
-            
+        <form id="profile-settings-form">
             <label>Ваше имя:</label>
             <input type="text" value="<?php echo htmlspecialchars($_SESSION['user']['name']); ?>" disabled style="opacity: 0.6; background-color: #252529;">
-            
+
             <label for="user_workshop">Рабочий цех / Участок:</label>
             <select name="user_workshop" id="user_workshop" required>
                 <?php foreach ($WORKSHOPS_DB as $id => $info): ?>
@@ -88,10 +40,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
                     </option>
                 <?php endforeach; ?>
             </select>
-            
+
             <label for="user_avatar">Выберите ваш аватар (эмоджи):</label>
             <select name="user_avatar" id="user_avatar" required>
-                <?php 
+                <?php
                 $avatars = ['👤', '👨‍💻', '👩‍💻', '🦊', '🐻', '🐱', '🦁', '🦉', '🛠️', '🎨', '🚀', '⚡'];
                 $current_avatar = $_SESSION['user']['avatar'] ?? '👤';
                 foreach ($avatars as $av) {
@@ -103,8 +55,99 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
 
             <label for="user_password">Новый пароль (оставьте пустым, если не хотите менять):</label>
             <input type="password" name="user_password" id="user_password" placeholder="Введите новый пароль...">
-            
-            <button type="submit" class="btn btn-success" style="width: 100%; margin-top: 15px;">Сохранить изменения</button>
+
+            <button type="submit" id="profile-settings-submit-btn" class="btn btn-success" style="width: 100%; margin-top: 15px;">Сохранить изменения</button>
         </form>
     </div>
 </div>
+
+<script>
+document.getElementById('profile-settings-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+
+    const submitBtn = document.getElementById('profile-settings-submit-btn');
+    const messageEl = document.getElementById('profile-settings-message');
+    const passwordInput = document.getElementById('user_password');
+
+    const workshop = document.getElementById('user_workshop').value;
+    const avatar = document.getElementById('user_avatar').value;
+    const password = passwordInput.value.trim();
+
+    const nativeText = submitBtn.innerText;
+    submitBtn.disabled = true;
+    submitBtn.innerText = 'Сохранение...';
+    messageEl.style.display = 'none';
+
+    try {
+        const response = await fetch('api.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                action: 'update_profile',
+                workshop: workshop,
+                avatar: avatar,
+                password: password
+            })
+        });
+		const result = await response.json();
+ 
+        if (!result.success) {
+            throw new Error(result.error || 'Не удалось сохранить профиль.');
+        }
+ 
+        // 1. Обновляем аватар в шапке
+        const headerAvatar = document.getElementById('header-avatar');
+        if (headerAvatar) {
+            headerAvatar.innerText = avatar;
+        }
+
+        // 2. Получаем текстовое название выбранного цеха
+        const workshopSelect = document.getElementById('user_workshop');
+        const selectedWorkshopName = workshopSelect.options[workshopSelect.selectedIndex].text;
+
+        // 3. Подменяем заголовок во вкладке "Смена"
+        const shiftHeader = document.querySelector('#mode-orders-block h3');
+        if (shiftHeader) {
+            shiftHeader.innerText = '📋 Задачи цеха: ' + selectedWorkshopName;
+        }
+
+        // 4. Сбрасываем слепок старых задач, чтобы поллинг отрендерил новые
+        if (typeof __tasksSnapshot !== 'undefined') {
+            __tasksSnapshot = {}; 
+        }
+        
+        // 5. Очищаем контейнер задач и показываем лоадер
+        const tasksContainer = document.getElementById('tasks-container');
+        if (tasksContainer) {
+            tasksContainer.innerHTML = '<div style="padding: 20px; text-align: center; color: #a1a1aa;">⏳ Обновление данных цеха...</div>';
+        }
+
+        // 6. Сбрасываем флаг загрузки деталей для режима свободного производства
+        if (typeof __freeformItemsLoaded !== 'undefined') {
+            __freeformItemsLoaded = false;
+        }
+
+        // 7. Очищаем поле ввода пароля (сообщение об успехе убрано, т.к. происходит редирект)
+        passwordInput.value = '';
+
+        // 8. Инициируем переход на вкладку "Смена" (укажите актуальный ID вкладки, если он отличается от 'shift')
+        if (typeof openTab === 'function') {
+            openTab(null, 'work-shift'); 
+        }
+
+        // 9. Принудительно запрашиваем новые данные сервера без ожидания таймера 3-х секунд
+        if (typeof pollMyTasks === 'function') pollMyTasks();
+        if (typeof loadFreeformItems === 'function') loadFreeformItems();
+
+    } catch (err) {
+        // ... (оставляем старый блок catch без изменений)
+
+        messageEl.className = 'alert-card danger';
+        messageEl.style.display = 'block';
+        messageEl.innerText = err.message;
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerText = nativeText;
+    }
+});
+</script>

@@ -361,5 +361,14 @@
         "item": "Клей \"ПВА\" (готовый)",
         "qty": 20,
         "type": "production"
+    },
+    {
+        "time": "2026-07-29 12:27:22",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A69D75AF1AC5",
+        "item": "Картон 3мм (сырой)",
+        "qty": 10,
+        "type": "production"
     }
 ]
