@@ -2,7 +2,7 @@
 body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--bg); color: var(--text-color); line-height: 1.4; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 header { display: flex; justify-content: space-between; align-items: center; padding: 10px 15px; padding-top: calc(10px + env(safe-area-inset-top)); background-color: var(--card-bg); border-bottom: 1px solid var(--border-color); position: relative; z-index: 10; }
 nav { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end;}
-.container { width: 100%; margin: 0 auto; padding: 15px; padding-bottom: calc(30px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+.container { width: 100%; margin: 0 auto; padding: 15px; padding-bottom: calc(85px + env(safe-area-inset-bottom)); box-sizing: border-box; }
 h2, h3, h4 { margin-top: 0; color: #ffffff; }
 h2 { font-size: 20px; }
 .card { background-color: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 15px; margin-bottom: 15px; box-sizing: border-box; }
@@ -16,7 +16,7 @@ h2 { font-size: 20px; }
 .tab-content { display: none; }
 .user-profile-container { position: relative; display: inline-block; }
 .avatar-circle { width: 38px; height: 38px; border-radius: 50%; background-color: #252529; display: flex; align-items: center; justify-content: center; font-size: 20px; cursor: pointer; user-select: none; border: 1px solid var(--border-color); touch-action: manipulation; }
-.profile-menu { display: none; position: absolute; top: 45px; left: 0; background-color: var(--card-bg); min-width: 200px; box-shadow: 0 8px 24px rgba(0,0,0,0.6); border-radius: 8px; border: 1px solid var(--border-color); padding: 8px 0; z-index: 1000; }
+.profile-menu { display: none;position: absolute;bottom: calc(100% + 12px);top: auto !important;left: 50%;transform: translateX(-50%);background-color: var(--card-bg);min-width: 200px;box-shadow: 0 -8px 24px rgba(0,0,0,0.6);border-radius: 8px;border: 1px solid var(--border-color);padding: 8px 0;z-index: 99999;}
 .profile-menu.show { display: block; }
 .menu-user-info { padding: 4px 12px 8px 12px; display: flex; flex-direction: column; color: var(--text-color); font-size: 14px; }
 .menu-workshop-badge { font-size: 11px; color: #8a8a93; margin-top: 2px; }
@@ -339,3 +339,138 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     width: 100%; /* Делаем кнопку входа на всю ширину формы */
     margin-top: 8px;
 }
+/* =========================================
+   СТИЛИ НИЖНЕГО НАВИГАТОРА
+   ========================================= */
+/* Уменьшили отступ снизу, так как бар стал меньше */
+.container { 
+    width: 100%; 
+    margin: 0 auto; 
+    padding: 15px; 
+    padding-bottom: calc(85px + env(safe-area-inset-bottom)); 
+    box-sizing: border-box; 
+}
+
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background-color: rgba(26, 26, 30, 0.95);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-end;
+    /* Уменьшили padding с 10px до 6px */
+    padding: 6px 5px calc(6px + env(safe-area-inset-bottom)) 5px;
+    z-index: 9999;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.5);
+    box-sizing: border-box;
+}
+
+.nav-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 10px; /* Уменьшили шрифт */
+    gap: 2px; /* Уменьшили расстояние между иконкой и текстом */
+    flex: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 0.2s;
+}
+
+.nav-item.active { color: var(--accent); }
+.nav-item .icon { font-size: 20px; display: block; } /* Уменьшили иконки с 22px до 20px */
+.nav-item .text { font-weight: 500; }
+
+/* Центральная кнопка тоже стала компактнее */
+.nav-item.main-action {
+    color: var(--accent);
+    transform: translateY(-10px); /* Приподнята меньше */
+}
+.nav-item.main-action .icon-bg {
+    background-color: var(--accent);
+    color: #ffffff;
+    width: 44px; /* Было 52px */
+    height: 44px; /* Было 52px */
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px; /* Было 20px */
+    box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+    border: 3px solid var(--bg); /* Рамка тоньше */
+    margin-bottom: 2px;
+}
+.nav-item.main-action .text { font-weight: bold; margin-top: 0;}
+
+/* Мини-аватарка в навигаторе */
+.avatar-circle-small {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: var(--card-bg);
+    border: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    overflow: hidden;
+    margin-bottom: 2px;
+}
+
+/* Всплывающее меню (осталось без изменений, кроме отступа) */
+.up-menu {
+    position: absolute;
+    bottom: calc(100% + 12px); /* Чуть ближе к бару */
+    left: 50%;
+    transform: translateX(-50%) scale(0.95);
+    background-color: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 8px 0;
+    min-width: 140px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 10000;
+}
+.up-menu.show {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) scale(1);
+}
+.up-menu::after {
+    content: '';
+    position: absolute;
+    bottom: -7px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-width: 7px 7px 0;
+    border-style: solid;
+    border-color: var(--border-color) transparent transparent transparent;
+}
+.up-menu-btn {
+    display: block;
+    width: 100%;
+    padding: 10px 16px;
+    background: transparent;
+    border: none;
+    color: var(--text-color);
+    font-size: 14px;
+    text-align: center;
+    cursor: pointer;
+}
+.up-menu-btn:hover, .up-menu-btn:active {
+    background-color: #252529;
+    color: var(--accent);
+}
+
+.nav-item.disabled { opacity: 0.5; cursor: not-allowed; }

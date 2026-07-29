@@ -325,37 +325,6 @@ if (!isset($_SESSION['user'])): ?>
     <script src="js/script.js"></script>
 </head>
 <body>
-
-    <header style="display: flex; align-items: center; justify-content: space-between; gap: 15px; flex-wrap: wrap;">
-        <div style="display: flex; align-items: center; gap: 15px;">
-            <div class="user-profile-container">
-                <div class="avatar-circle" id="header-avatar" onclick="toggleProfileMenu(event)">
-                    <?php echo htmlspecialchars($_SESSION['user']['avatar'] ?? '👤'); ?>
-                </div>
-                <div id="profile-dropdown" class="profile-menu">
-                    <div class="menu-user-info">
-                        <strong><?php echo htmlspecialchars($_SESSION['user']['name']); ?></strong>
-                    </div>
-                    <hr>
-                    <button class="menu-item-btn" onclick="openTab(event, 'profile-settings')">Настройки</button>
-                    <a href="index.php?logout=1" class="menu-item-btn logout-link">Выход</a>
-                </div>
-            </div>
-        </div>
-
-        <nav>
-            <button class="tab-btn active" onclick="openTab(event, 'work-shift')">Смена</button>
-            <button class="tab-btn" onclick="openTab(event, 'stocks-tab')">Склад</button>
-            <button class="tab-btn" onclick="openTab(event, 'orders-tab')">Заказы (ERP)</button>
-            <button class="tab-btn" onclick="openTab(event, 'history-tab')">Логи</button>
-            <?php if ($user_role === 'admin' || $_SESSION['user']['name'] === 'admin'): ?>
-            	<button class="tab-btn" onclick="openTab(event, 'production-monitor')">Монитор графа</button>
-                <button class="tab-btn" onclick="openTab(event, 'admin')">Base</button>
-                <button class="tab-btn" onclick="openTab(event, 'constructor')">Конструктор</button>
-            <?php endif; ?>
-        </nav>
-    </header>
-
     <main class="container">
 
         <!-- Вкладка: РАБОЧАЯ СМЕНА -->
@@ -408,6 +377,103 @@ if (!isset($_SESSION['user'])): ?>
         </section>
 
     </main>
+    <!-- НИЖНИЙ НАВИГАТОР -->
+        <nav class="bottom-nav" id="bottom-nav">
+            <?php if ($user_role === 'admin' || $_SESSION['user']['name'] === 'admin'): ?>
+                
+                <!-- 1. Админ (меню вверх) -->
+                <div class="nav-item" onclick="toggleUpMenu(event, 'admin-up-menu')">
+                    <span class="icon">⚙️</span>
+                    <span class="text">Админ</span>
+                    <div class="up-menu" id="admin-up-menu">
+                        <button class="up-menu-btn" onclick="openTab(event, 'history-tab')">Логи</button>
+                        <button class="up-menu-btn" onclick="openTab(event, 'orders-tab')">Заказы</button>
+                        <button class="up-menu-btn" onclick="openTab(event, 'admin')">База</button>
+                    </div>
+                </div>
+    
+                <!-- 2. Структура (меню вверх) -->
+                <div class="nav-item" onclick="toggleUpMenu(event, 'struct-up-menu')">
+                    <span class="icon">🏗️</span>
+                    <span class="text">Структура</span>
+                    <div class="up-menu" id="struct-up-menu">
+                        <button class="up-menu-btn" onclick="openTab(event, 'production-monitor')">Монитор</button>
+                        <button class="up-menu-btn" onclick="openTab(event, 'constructor')">Конструктор</button>
+                    </div>
+                </div>
+    
+                <!-- 3. Смена (Главная кнопка) -->
+                <div class="nav-item main-action active" onclick="openTab(event, 'work-shift')">
+                    <div class="icon-bg"><span class="icon">▶</span></div>
+                    <span class="text">Смена</span>
+                </div>
+    
+                <!-- 4. Склад -->
+                <div class="nav-item" onclick="openTab(event, 'stocks-tab')">
+                    <span class="icon">📦</span>
+                    <span class="text">Склад</span>
+                </div>
+   
+				<!-- ОБЩАЯ КНОПКА ПРОФИЛЯ ДЛЯ ВСЕХ (Справа) -->
+				        <div class="nav-item">
+				            <!-- ВАШ БЛОК ПРОФИЛЯ -->
+							<!-- Было: style="position: static; ..." -->
+							<div class="user-profile-container" style="position: relative; display: flex; flex-direction: column; align-items: center;">
+							    <div class="avatar-circle-small" id="header-avatar" onclick="toggleProfileMenu(event)">
+							        <?php echo htmlspecialchars($_SESSION['user']['avatar'] ?? '👤'); ?>
+							    </div>
+							    
+							    <div id="profile-dropdown" class="profile-menu">
+							        <div style="padding: 10px; text-align: center; border-bottom: 1px solid var(--border-color); color: var(--text-color);">
+							            <b><?php echo htmlspecialchars($_SESSION['user']['name'] ?? 'Пользователь'); ?></b>
+							        </div>
+							        <button class="up-menu-btn" onclick="openTab(event, 'profile-settings')">Настройки</button>
+							        <button class="up-menu-btn text-red" onclick="window.location.href='index.php?logout=1'">Выйти</button>
+							    </div>
+							</div>
+							<span class="text" onclick="toggleProfileMenu(event)" style="margin-top: 2px;">Профиль</span>
+				           </div>
+				    </nav>
+    
+            <?php else: ?>
+                <!-- ДЛЯ ВСЕХ ОСТАЛЬНЫХ (3 кнопки) -->
+                
+                <!-- 1. Логи -->
+                <div class="nav-item" onclick="openTab(event, 'history-tab')">
+                    <span class="icon">📝</span>
+                    <span class="text">Логи</span>
+                </div>
+                
+                <!-- 2. Смена (Главная кнопка) -->
+                <div class="nav-item main-action active" onclick="openTab(event, 'work-shift')">
+                    <div class="icon-bg"><span class="icon">▶</span></div>
+                    <span class="text">Смена</span>
+                </div>
+                
+                <!-- ОБЩАЯ КНОПКА ПРОФИЛЯ ДЛЯ ВСЕХ (Справа) -->
+                        <div class="nav-item">
+                            <!-- ВАШ СТАРЫЙ БЛОК ПРОФИЛЯ -->
+                            <div class="user-profile-container" style="position: static; display: flex; flex-direction: column; align-items: center;">
+                                
+                                <div class="avatar-circle-small" id="header-avatar" onclick="toggleProfileMenu(event)">
+                                    <?php echo htmlspecialchars($_SESSION['user']['avatar'] ?? '👤'); ?>
+                                </div>
+                                
+							    <div id="profile-dropdown" class="profile-menu">
+							        <div style="padding: 10px; text-align: center; border-bottom: 1px solid var(--border-color); color: var(--text-color);">
+							            <b><?php echo htmlspecialchars($_SESSION['user']['name'] ?? 'Пользователь'); ?></b>
+							        </div>
+							        <button class="up-menu-btn" onclick="openTab(event, 'profile-settings')">Настройки</button>
+							        <button class="up-menu-btn text-red" onclick="window.location.href='index.php?logout=1'">Выйти</button>
+							    </div>
+                                
+                            </div>
+                            <!-- Текст-подпись под аватаркой -->
+                            <span class="text" onclick="toggleProfileMenu(event)" style="margin-top: 2px;">Профиль</span>
+                        </div>
+                    </nav>
+            <?php endif; ?>
+        </nav>
 </body>
 </html>
 <?php endif; ?>

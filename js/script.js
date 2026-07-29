@@ -1,58 +1,84 @@
+// Функция открытия вкладок и подсветки активной кнопки меню
 function openTab(evt, tabId) {
     if (evt && typeof evt.preventDefault === 'function') {
         evt.preventDefault();
     }
 
-    // 1. Получаем абсолютно все секции вкладок на странице
     const contents = document.querySelectorAll('.tab-content');
-    
-    // 2. Принудительно гасим их видимость в обход любых CSS файлов
     for (var i = 0; i < contents.length; i++) {
         contents[i].style.display = 'none';
         contents[i].classList.remove('active-content');
     }
     
-    // 3. Активируем нужную нам вкладку
     const targetTab = document.getElementById(tabId);
     if (targetTab) {
         targetTab.style.display = 'block';
         targetTab.classList.add('active-content');
-    } else {
-        console.error("Вкладка с id='" + tabId + "' не найдена в файле index.php");
-        return;
     }
+
+    // Сбрасываем подсветку в нижнем меню
+    const bottomNavItems = document.querySelectorAll('#bottom-nav .nav-item');
+    bottomNavItems.forEach(item => item.classList.remove('active'));
     
-    // 4. Сбрасываем подсветку со всех кнопок навигации в меню
-    const buttons = document.querySelectorAll('.tab-btn');
-    for (var j = 0; j < buttons.length; j++) {
-        buttons[j].classList.remove('active');
-    }
-    
-    // 5. Подсвечиваем активную кнопку
+    // Подсвечиваем ту кнопку (или её родителя), по которой кликнули
     if (evt && evt.currentTarget) {
-        evt.currentTarget.classList.add('active');
-    } else {
-        for (var k = 0; k < buttons.length; k++) {
-            var attr = buttons[k].getAttribute('onclick') || '';
-            if (attr.indexOf("'" + tabId + "'") !== -1) {
-                buttons[k].classList.add('active');
-            }
+        // Если клик был внутри up-menu, ищем родительский nav-item и светим его
+        const parentNavItem = evt.currentTarget.closest('.nav-item');
+        if (parentNavItem) {
+            parentNavItem.classList.add('active');
+        } else {
+            evt.currentTarget.classList.add('active');
         }
     }
 
-    // Закрываем шторку меню профиля
+    // Закрываем меню профиля
     const dropdown = document.getElementById('profile-dropdown');
-    if (dropdown) {
-        dropdown.classList.remove('show');
-    }
+    if (dropdown) dropdown.classList.remove('show');
 
-    // Очищаем адресную строку браузера (кроме вкладки admin, где важен параметр ?db)
+    // Скрываем все развернутые подменю навигатора
+    document.querySelectorAll('.up-menu').forEach(menu => {
+        menu.classList.remove('show');
+    });
+
     if (tabId !== 'admin') {
-        try {
-            window.history.replaceState({}, document.title, window.location.pathname);
-        } catch (e) {}
+        try { window.history.replaceState({}, document.title, window.location.pathname); } catch (e) {}
     }
 }
+
+// Открытие подменю (Админ, Структура)
+function toggleUpMenu(evt, menuId) {
+    if (evt) evt.stopPropagation();
+    
+    // Закрываем остальные открытые
+    document.querySelectorAll('.up-menu').forEach(menu => {
+        if (menu.id !== menuId) {
+            menu.classList.remove('show');
+        }
+    });
+    
+    const menu = document.getElementById(menuId);
+    if (menu) {
+        menu.classList.toggle('show');
+    }
+}
+
+// Добавляем к глобальному слушателю закрытие подменю при клике в пустоту
+document.addEventListener('click', function(e) {
+    // Закрытие профиля
+    const container = document.querySelector('.user-profile-container');
+    if (container && !container.contains(e.target)) {
+        const dropdown = document.getElementById('profile-dropdown');
+        if (dropdown) dropdown.classList.remove('show');
+    }
+
+    // Закрытие нижних всплывающих меню
+    const isClickInsideNav = e.target.closest('#bottom-nav');
+    if (!isClickInsideNav) {
+        document.querySelectorAll('.up-menu').forEach(menu => {
+            menu.classList.remove('show');
+        });
+    }
+});
 
 function toggleProfileMenu(event) {
     if (event && typeof event.stopPropagation === 'function') {
