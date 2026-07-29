@@ -340,36 +340,30 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     margin-top: 8px;
 }
 /* =========================================
-   СТИЛИ НИЖНЕГО НАВИГАТОРА
+   ОБНОВЛЕННЫЙ МОБИЛЬНЫЙ НИЖНИЙ НАВИГАТОР (GLASSMORPHISM V2)
    ========================================= */
-/* Уменьшили отступ снизу, так как бар стал меньше */
-.container { 
-    width: 100%; 
-    margin: 0 auto; 
-    padding: 15px; 
-    padding-bottom: calc(85px + env(safe-area-inset-bottom)); 
-    box-sizing: border-box; 
-}
 
 .bottom-nav {
     position: fixed;
     bottom: 0;
     left: 0;
+    right: 0;
     width: 100%;
-    background-color: rgba(26, 26, 30, 0.95);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-top: 1px solid var(--border-color);
+    /* Ультра-прозрачный стеклянный фон */
+    background: rgba(15, 15, 20, 0.45);
+    backdrop-filter: blur(25px) saturate(200%);
+    -webkit-backdrop-filter: blur(25px) saturate(200%);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
     display: flex;
     justify-content: space-around;
-    align-items: flex-end;
-    /* Уменьшили padding с 10px до 6px */
-    padding: 6px 5px calc(6px + env(safe-area-inset-bottom)) 5px;
+    align-items: center;
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom)) 8px;
     z-index: 9999;
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.3);
     box-sizing: border-box;
 }
 
+/* Элемент меню */
 .nav-item {
     position: relative;
     display: flex;
@@ -377,100 +371,268 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     align-items: center;
     justify-content: center;
     color: var(--text-muted);
-    font-size: 10px; /* Уменьшили шрифт */
-    gap: 2px; /* Уменьшили расстояние между иконкой и текстом */
     flex: 1;
+    padding: 4px 0;
     cursor: pointer;
+    user-select: none;
     -webkit-tap-highlight-color: transparent;
-    transition: color 0.2s;
+    transition: color 0.2s ease, transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.nav-item.active { color: var(--accent); }
-.nav-item .icon { font-size: 20px; display: block; } /* Уменьшили иконки с 22px до 20px */
-.nav-item .text { font-weight: 500; }
+.nav-item:active {
+    transform: scale(0.92);
+}
 
-/* Центральная кнопка тоже стала компактнее */
-.nav-item.main-action {
+.nav-item.active {
     color: var(--accent);
-    transform: translateY(-10px); /* Приподнята меньше */
 }
-.nav-item.main-action .icon-bg {
-    background-color: var(--accent);
-    color: #ffffff;
-    width: 44px; /* Было 52px */
-    height: 44px; /* Было 52px */
-    border-radius: 50%;
+
+/* Обертка для иконки с подсвечником при активности */
+.nav-item .icon-wrapper {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 18px; /* Было 20px */
-    box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
-    border: 3px solid var(--bg); /* Рамка тоньше */
-    margin-bottom: 2px;
-}
-.nav-item.main-action .text { font-weight: bold; margin-top: 0;}
-
-/* Мини-аватарка в навигаторе */
-.avatar-circle-small {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background-color: var(--card-bg);
-    border: 1px solid var(--border-color);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 12px;
-    overflow: hidden;
-    margin-bottom: 2px;
-}
-
-/* Всплывающее меню (осталось без изменений, кроме отступа) */
-.up-menu {
-    position: absolute;
-    bottom: calc(100% + 12px); /* Чуть ближе к бару */
-    left: 50%;
-    transform: translateX(-50%) scale(0.95);
-    background-color: var(--card-bg);
-    border: 1px solid var(--border-color);
+    width: 32px;
+    height: 26px;
     border-radius: 12px;
-    padding: 8px 0;
-    min-width: 140px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.nav-item.active .icon-wrapper {
+    background-color: rgba(59, 130, 246, 0.15);
+}
+
+.nav-item .icon {
+    font-size: 19px;
+    line-height: 1;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3));
+}
+
+.nav-item .text {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.2px;
+    margin-top: 3px;
+    transition: color 0.2s ease, font-weight 0.2s ease;
+}
+
+.nav-item.active .text {
+    font-weight: 600;
+    color: var(--accent);
+}
+
+/* --- Главная кнопка "Смена" --- */
+.nav-item.main-action {
+    transform: translateY(-10px);
+}
+
+.nav-item.main-action:active {
+    transform: translateY(-8px) scale(0.94);
+}
+
+.nav-item.main-action .icon-bg {
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    color: #ffffff;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 20px rgba(59, 130, 246, 0.45), 
+                inset 0 1px 1px rgba(255, 255, 255, 0.3);
+    border: 3px solid var(--bg);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.nav-item.main-action.active .icon-bg {
+    box-shadow: 0 8px 24px rgba(59, 130, 246, 0.6), 
+                0 0 0 2px rgba(59, 130, 246, 0.3);
+}
+
+.nav-item.main-action .icon {
+    font-size: 16px;
+    margin-left: 2px;
+}
+
+.nav-item.main-action .text {
+    font-weight: 600;
+    margin-top: 2px;
+}
+
+/* --- Аватарка в панели --- */
+.user-profile-container {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.avatar-circle-small {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background-color: var(--card-bg);
+    border: 1.5px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    overflow: hidden;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.nav-item.active .avatar-circle-small,
+.nav-item:hover .avatar-circle-small {
+    border-color: var(--accent);
+}
+
+/* --- Базовые стили для ВСЕХ всплывающих меню (Popups) --- */
+.up-menu,
+.profile-menu {
+    position: absolute;
+    bottom: calc(100% + 14px);
+    background: rgba(22, 22, 28, 0.88);
+    backdrop-filter: blur(25px) saturate(180%);
+    -webkit-backdrop-filter: blur(25px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 6px;
+    min-width: 145px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.3);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), 
+                transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     z-index: 10000;
+    box-sizing: border-box;
 }
+
+/* Дефолтное позиционирование (по центру) */
+.up-menu {
+    left: 50%;
+    transform: translateX(-50%) translateY(8px) scale(0.95);
+}
+
 .up-menu.show {
     opacity: 1;
     pointer-events: auto;
-    transform: translateX(-50%) scale(1);
+    transform: translateX(-50%) translateY(0) scale(1);
 }
+
 .up-menu::after {
     content: '';
     position: absolute;
-    bottom: -7px;
+    bottom: -6px;
     left: 50%;
-    transform: translateX(-50%);
-    border-width: 7px 7px 0;
-    border-style: solid;
-    border-color: var(--border-color) transparent transparent transparent;
+    transform: translateX(-50%) rotate(45deg);
+    width: 10px;
+    height: 10px;
+    background: rgba(22, 22, 28, 0.88);
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
+
+/* --- ПОЗИЦИОНИРОВАНИЕ ДЛЯ КРАЙНИХ КНОПОК ЭКРАНА --- */
+
+/* Левое меню (Админ - 1-я кнопка) */
+#admin-up-menu {
+    left: 0;
+    right: auto;
+    transform: translateY(8px) scale(0.95);
+}
+
+#admin-up-menu.show {
+    transform: translateY(0) scale(1);
+}
+
+#admin-up-menu::after {
+    left: 24px;
+    transform: rotate(45deg);
+}
+
+/* Меню Структуры (2-я кнопка) */
+#struct-up-menu {
+    left: -15px;
+    transform: translateY(8px) scale(0.95);
+}
+
+#struct-up-menu.show {
+    transform: translateY(0) scale(1);
+}
+
+#struct-up-menu::after {
+    left: 38px;
+    transform: rotate(45deg);
+}
+
+/* Правое меню (Профиль - последняя кнопка) */
+.profile-menu,
+#profile-dropdown {
+    left: auto;
+    right: 0;
+    transform: translateY(8px) scale(0.95);
+}
+
+.profile-menu.show,
+#profile-dropdown.show {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+}
+
+.profile-menu::after,
+#profile-dropdown::after {
+    left: auto;
+    right: 24px;
+    transform: rotate(45deg);
+    background: rgba(22, 22, 28, 0.88);
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.profile-menu-header {
+    padding: 8px 12px;
+    text-align: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text-color);
+    font-size: 13px;
+    margin-bottom: 4px;
+    white-space: nowrap;
+}
+
+/* Кнопки внутри всплывающих меню */
 .up-menu-btn {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
     width: 100%;
-    padding: 10px 16px;
+    padding: 10px 14px;
     background: transparent;
     border: none;
+    border-radius: 10px;
     color: var(--text-color);
-    font-size: 14px;
-    text-align: center;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
     cursor: pointer;
+    box-sizing: border-box;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
-.up-menu-btn:hover, .up-menu-btn:active {
-    background-color: #252529;
+
+.up-menu-btn:active,
+.up-menu-btn:hover {
+    background-color: rgba(255, 255, 255, 0.1);
     color: var(--accent);
 }
 
-.nav-item.disabled { opacity: 0.5; cursor: not-allowed; }
+.up-menu-btn.text-red {
+    color: var(--danger);
+}
+
+.up-menu-btn.text-red:active,
+.up-menu-btn.text-red:hover {
+    background-color: rgba(239, 68, 68, 0.18);
+}
