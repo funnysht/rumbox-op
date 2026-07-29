@@ -172,5 +172,59 @@
         "item": "PSHANDLE (сборка)",
         "qty": 10,
         "type": "production"
+    },
+    {
+        "time": "2026-07-27 20:31:41",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A64B9ECCC18F",
+        "item": "Коробка Пиратский Корабль",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-28 05:50:19",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A64B9ECCC18F",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 8,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-28 18:26:34",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSHANDLE (лазер)",
+        "qty": 4,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-28 18:30:03",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSHANDLE (лазер)",
+        "qty": 100,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 03:48:49",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "",
+        "item": "Коробка Пиратский Корабль (сборка)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-07-29 03:49:01",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "",
+        "item": "PSHANDLE (сборка)",
+        "qty": 10,
+        "type": "manual"
     }
 ]

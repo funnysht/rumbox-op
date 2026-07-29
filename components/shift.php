@@ -9,17 +9,9 @@ if (!isset($_SESSION['user'])) {
     exit;
 }
 
-$db_data = load_json(STOCKS_FILE);
-$all_items = $db_data['items'] ?? [];
-
 $user_ws = (int)($_SESSION['user']['current_workshop'] ?? 1);
 $ws_info = $WORKSHOPS_DB[$user_ws] ?? null;
 $username = $_SESSION['user']['name'] ?? 'Рабочий';
-
-// Фильтруем номенклатуру ТОЛЬКО текущего цеха пользователя (для старого режима)
-$my_items = array_filter($all_items, function($item) use ($user_ws) {
-    return (int)($item['workshop_id'] ?? 0) === $user_ws;
-});
 
 // ==========================================
 // СБОР АКТИВНЫХ ЗАДАЧ ПО ЗАКАЗАМ И СПИСКА ОРДЕРОВ
@@ -351,87 +343,30 @@ $my_active_tasks = array_reverse($my_active_tasks);
 </div>
 
 <!-- ========================================== -->
-<!-- РЕЖИМ 2: СТАРЫЙ РЕЖИМ (ЗАГЛУШКА ДЛЯ ТСД)   -->
+<!-- РЕЖИМ 2: СВОБОДНОЕ ПРОИЗВОДСТВО (ВНЕ ЗАКАЗА) -->
 <!-- ========================================== -->
 <div id="mode-manual-block" style="display: none;">
-    <div class="manual-grid">
-        
-        <!-- ФОРМА ПРОИЗВОДСТВА -->
-        <div class="card" style="padding: var(--mobile-padding);">
-            <h3 style="font-size: 1rem;">🔨 Выпуск (Ручной)</h3>
-            <form method="POST" action="" style="margin-top: 10px;">
-                <input type="hidden" name="shift_action" value="produce">
-                
-                <div class="mobile-form-group">
-                    <label>1. Что тратим (Сырьё):</label>
-                    <select name="raw_item_id" required class="mobile-select">
-                        <option value="" disabled selected>-- Выберите сырьё --</option>
-                        <?php foreach ($my_items as $item): ?>
-                            <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo $item['qty']; ?> шт)</option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
+    <div class="card" style="padding: var(--mobile-padding);">
+        <h3 style="font-size: 1rem; margin-top: 0;">🏭 Свободное производство</h3>
+        <p style="font-size: 0.8rem; color: #a1a1aa; margin-top: -6px; margin-bottom: 14px;">
+            Произвести деталь вашего цеха вне заказа — необходимые материалы спишутся со склада цеха автоматически.
+        </p>
 
-                <div class="mobile-form-group">
-                    <label>Сколько тратим:</label>
-                    <input type="number" name="raw_qty" min="1" value="1" required style="width:100%; padding:10px;">
-                </div>
-
-                <div class="mobile-form-group">
-                    <label>2. Что получаем:</label>
-                    <select name="prod_item_id" required class="mobile-select">
-                        <option value="" disabled selected>-- Выберите результат --</option>
-                        <?php foreach ($my_items as $item): ?>
-                            <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="mobile-form-group">
-                    <label>Сколько выпустили:</label>
-                    <input type="number" name="prod_qty" min="1" value="1" required style="width:100%; padding:10px;">
-                </div>
-
-                <button type="submit" class="btn btn-success" style="width: 100%; padding: 12px; font-weight: bold;">🔨 Провести выпуск</button>
-            </form>
+        <div class="mobile-form-group">
+            <label>Деталь:</label>
+            <select id="freeform-item-select" class="mobile-select" onchange="onFreeformItemSelected(this.value)">
+                <option value="" selected>-- Выберите деталь --</option>
+            </select>
         </div>
 
-        <!-- ФОРМА ПЕРЕМЕЩЕНИЯ -->
-        <div class="card" style="padding: var(--mobile-padding);">
-            <h3 style="font-size: 1rem;">🚀 Перемещение</h3>
-            <form method="POST" action="" style="margin-top: 10px;">
-                <input type="hidden" name="shift_action" value="transfer">
+        <div id="freeform-item-info" style="display: none; background: #101014; border: 1px solid #2a2a35; border-radius: 8px; padding: 12px; margin-bottom: 14px; font-size: 0.85rem; line-height: 1.5;"></div>
 
-                <div class="mobile-form-group">
-                    <label>Что перемещаем:</label>
-                    <select name="transfer_item_id" required class="mobile-select">
-                        <option value="" disabled selected>-- Выберите деталь --</option>
-                        <?php foreach ($my_items as $item): ?>
-                            <option value="<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo $item['qty']; ?> шт)</option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div class="mobile-form-group">
-                    <label>Количество:</label>
-                    <input type="number" name="qty" min="1" value="1" required style="width:100%; padding:10px;">
-                </div>
-
-                <div class="mobile-form-group">
-                    <label>Куда (Цех-получатель):</label>
-                    <select name="target_workshop" required class="mobile-select">
-                        <option value="" disabled selected>-- Выберите цех --</option>
-                        <?php foreach ($WORKSHOPS_DB as $id => $info): ?>
-                            <?php if ((int)$id !== $user_ws): ?>
-                                <option value="<?php echo $id; ?>">🏭 <?php echo htmlspecialchars($info['name']); ?></option>
-                            <?php endif; ?>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <button type="submit" class="btn" style="width: 100%; padding: 12px; background: #3b82f6; color: white; font-weight: bold;">🚀 Отправить детали</button>
-            </form>
+        <div class="mobile-form-group">
+            <label>Количество к производству:</label>
+            <input type="number" id="freeform-qty-input" min="0.01" step="any" value="1" required style="width: 100%; padding: 10px;" disabled>
         </div>
+
+        <button type="button" id="freeform-produce-btn" class="btn btn-success" style="width: 100%; padding: 12px; font-weight: bold;" onclick="submitFreeformProduce()" disabled>🔨 Произвести</button>
     </div>
 </div>
 
@@ -760,13 +695,168 @@ function toggleShiftMode(isManualMode) {
     const manualBlock = document.getElementById('mode-manual-block');
 
     if (isManualMode) {
-        titleEl.textContent = '⚙️ Режим: Ручные транзакции';
+        titleEl.textContent = '🏭 Режим: Свободное производство';
         ordersBlock.style.display = 'none';
         manualBlock.style.display = 'block';
+        loadFreeformItems();
     } else {
         titleEl.textContent = '📋 Режим: Заказы производства';
         ordersBlock.style.display = 'block';
         manualBlock.style.display = 'none';
     }
+}
+
+// ==========================================
+// СВОБОДНОЕ ПРОИЗВОДСТВО (режим 2) — деталь вне заказа: выбрали, посмотрели
+// рецепт/остаток, ввели количество, "Произвести" списывает материалы со
+// склада цеха и приходует туда же готовую деталь (одна атомарная операция
+// на сервере — см. ProductionCore::produceFreeform в erp_core.php).
+// ==========================================
+let __freeformSelected = null; // { folder, item_id }
+let __freeformItemsLoaded = false;
+
+function loadFreeformItems() {
+    const select = document.getElementById('freeform-item-select');
+    if (!select || __freeformItemsLoaded) return;
+
+    select.innerHTML = '<option value="" selected>-- Загрузка... --</option>';
+
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_producible_items' })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) {
+            select.innerHTML = '<option value="" selected>-- Не удалось загрузить список --</option>';
+            return;
+        }
+        __freeformItemsLoaded = true;
+
+        if (data.items.length === 0) {
+            select.innerHTML = '<option value="" selected>-- Для вашего цеха нет доступных деталей --</option>';
+            return;
+        }
+
+        let html = '<option value="" selected>-- Выберите деталь --</option>';
+        data.items.forEach(item => {
+            const value = item.folder + '::' + item.item_id;
+            html += `<option value="${escapeHtmlShift(value)}">${escapeHtmlShift(item.name)} (${escapeHtmlShift(item.folder)})</option>`;
+        });
+        select.innerHTML = html;
+    })
+    .catch(e => {
+        select.innerHTML = '<option value="" selected>-- Ошибка загрузки --</option>';
+        console.log('Не удалось загрузить список деталей: ', e);
+    });
+}
+
+function onFreeformItemSelected(value) {
+    const infoBox = document.getElementById('freeform-item-info');
+    const qtyInput = document.getElementById('freeform-qty-input');
+    const produceBtn = document.getElementById('freeform-produce-btn');
+
+    if (!value) {
+        infoBox.style.display = 'none';
+        qtyInput.disabled = true;
+        produceBtn.disabled = true;
+        __freeformSelected = null;
+        return;
+    }
+
+    const separatorIdx = value.indexOf('::');
+    const folder = value.substring(0, separatorIdx);
+    const itemId = value.substring(separatorIdx + 2);
+    __freeformSelected = { folder, item_id: itemId };
+
+    infoBox.style.display = 'block';
+    infoBox.innerHTML = '⏳ Загрузка информации...';
+    qtyInput.disabled = true;
+    produceBtn.disabled = true;
+
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_item_production_info', folder: folder, item_id: itemId })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) {
+            infoBox.innerHTML = `<span style="color:#f87171;">${escapeHtmlShift(data.error || 'Ошибка загрузки.')}</span>`;
+            return;
+        }
+
+        const materialsHtml = data.parent_materials.length
+            ? data.parent_materials.map(m => {
+                const short = m.current_stock < m.qty_per_unit;
+                return `<li>${escapeHtmlShift(m.name)} — ${m.qty_per_unit} шт. на 1 ед. <span style="color:${short ? '#f87171' : '#4ade80'};">(на складе: ${m.current_stock})</span></li>`;
+            }).join('')
+            : '<li style="color:#a1a1aa;">Не требует материалов</li>';
+
+        infoBox.innerHTML = `
+            <div style="margin-bottom:6px;"><strong>Проект:</strong> ${escapeHtmlShift(data.project_name)}</div>
+            <div style="margin-bottom:6px;"><strong>На складе цеха сейчас:</strong> <span id="freeform-current-qty">${data.current_qty}</span> шт.</div>
+            <div><strong>Требуется на 1 ед.:</strong></div>
+            <ul style="margin:6px 0 0 18px; padding:0;">${materialsHtml}</ul>
+        `;
+
+        qtyInput.disabled = false;
+        produceBtn.disabled = false;
+    })
+    .catch(e => {
+        infoBox.innerHTML = `<span style="color:#f87171;">Не удалось загрузить информацию.</span>`;
+        console.log(e);
+    });
+}
+
+function submitFreeformProduce() {
+    if (!__freeformSelected) return;
+
+    const qtyInput = document.getElementById('freeform-qty-input');
+    const qty = parseFloat(qtyInput.value);
+
+    if (isNaN(qty) || qty <= 0) {
+        alert('Укажите корректное количество.');
+        return;
+    }
+
+    const produceBtn = document.getElementById('freeform-produce-btn');
+    produceBtn.disabled = true;
+    const nativeText = produceBtn.innerText;
+    produceBtn.innerText = '⏳ Производим...';
+
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'produce_item',
+            folder: __freeformSelected.folder,
+            item_id: __freeformSelected.item_id,
+            qty: qty
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) {
+            throw new Error(data.error || 'Не удалось выполнить производство.');
+        }
+        produceBtn.style.backgroundColor = '#2e7d32';
+        produceBtn.innerText = '✓ Произведено!';
+
+        // Обновляем инфоблок — остаток на складе изменился
+        onFreeformItemSelected(__freeformSelected.folder + '::' + __freeformSelected.item_id);
+
+        setTimeout(() => {
+            produceBtn.disabled = false;
+            produceBtn.style.backgroundColor = '';
+            produceBtn.innerText = nativeText;
+        }, 1500);
+    })
+    .catch(err => {
+        alert(err.message);
+        produceBtn.disabled = false;
+        produceBtn.innerText = nativeText;
+    });
 }
 </script>

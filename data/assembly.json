@@ -22,12 +22,12 @@
     {
         "id": "assembly_PIRATSHIP",
         "name": "Коробка Пиратский Корабль (сборка)",
-        "qty": 0
+        "qty": 10
     },
     {
         "id": "assembly_PSHANDLE",
         "name": "PSHANDLE (сборка)",
-        "qty": 10
+        "qty": 20
     },
     {
         "id": "laser_PSPENOPL1",
@@ -37,6 +37,11 @@
     {
         "id": "laser_PSHANDLE",
         "name": "PSHANDLE (лазер)",
-        "qty": 10
+        "qty": 0
+    },
+    {
+        "id": "laser_PSPENOPL3",
+        "name": "PSPENOPL3 (лазер)",
+        "qty": 8
     }
 ]

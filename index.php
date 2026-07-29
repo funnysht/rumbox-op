@@ -43,6 +43,92 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
+    // Обработка ручного/свободного производства
+    if (isset($_POST['action_manual_produce'])) {
+        $itemId = $_POST['item_id'] ?? '';
+        $folder = $_POST['folder'] ?? '';
+        $qty = (float)($_POST['qty'] ?? 0);
+        $userWsId = (int)($_SESSION['user']['current_workshop'] ?? 0);
+
+        if ($itemId && $folder && $qty > 0 && $userWsId) {
+            try {
+                $projectDir = $dbJsonDir . '/' . $folder;
+                $routingsFile = $projectDir . '/routings.json';
+                
+                if (!file_exists($routingsFile)) {
+                    throw new Exception("Технологические карты проекта не найдены.");
+                }
+                
+                $routings = json_read_locked($routingsFile, []);
+                if (!isset($routings[$itemId])) {
+                    throw new Exception("Маршрут для данной детали не найден.");
+                }
+                
+                $route = $routings[$itemId];
+                
+                // Проверяем, существует ли база данных склада для текущего цеха
+                if (!isset($WORKSHOPS_DB[$userWsId]['db'])) {
+                    throw new Exception("База данных склада для вашего цеха не настроена.");
+                }
+                
+                $workshopFile = __DIR__ . '/' . ltrim($WORKSHOPS_DB[$userWsId]['db'], '/');
+                $itemsMaster = json_read_locked($projectDir . '/items.json', []);
+
+                // Транзакционное обновление склада цеха[span_0](start_span)[span_0](end_span)
+                json_update_locked($workshopFile, function(array &$stock) use ($itemId, $qty, $route, $itemsMaster) {
+                    
+                    // 1. Списываем родительские компоненты
+                    foreach ($route['input_items'] ?? [] as $input) {
+                        $requiredQty = (float)$input['qty_per_unit'] * $qty;
+                        $found = false;
+                        
+                        foreach ($stock as &$node) {
+                            if (($node['id'] ?? '') === $input['item_id']) {
+                                $node['qty'] = (float)($node['qty'] ?? 0) - $requiredQty;
+                                $found = true;
+                                break;
+                            }
+                        }
+                        
+                        // Если компонента вообще нет на складе, создаем его с отрицательным балансом
+                        // (В реальном производстве материалы могут лежать на столе, но не быть проведенными в системе)
+                        if (!$found) {
+                            $itemName = $itemsMaster[$input['item_id']]['name'] ?? $input['item_id'];
+                            $stock[] = ['id' => $input['item_id'], 'name' => $itemName, 'qty' => -$requiredQty];
+                        }
+                    }
+
+                    // 2. Приходуем выпущенную деталь
+                    $foundProd = false;
+                    foreach ($stock as &$node) {
+                        if (($node['id'] ?? '') === $itemId) {
+                            $node['qty'] = (float)($node['qty'] ?? 0) + $qty;
+                            $foundProd = true;
+                            break;
+                        }
+                    }
+                    
+                    if (!$foundProd) {
+                        $prodName = $itemsMaster[$itemId]['name'] ?? $itemId;
+                        $stock[] = ['id' => $itemId, 'name' => $prodName, 'qty' => $qty];
+                    }
+
+                    return $stock;
+                });
+
+                // Возвращаем уведомление об успехе
+                $_SESSION['shift_success'] = "Произведено {$qty} шт. Деталь: {$itemsMaster[$itemId]['name']}. Материалы списаны.";
+                header("Location: " . $_SERVER['PHP_SELF']);
+                exit;
+
+            } catch (Exception $e) {
+                $_SESSION['shift_error'] = "Ошибка: " . $e->getMessage();
+                header("Location: " . $_SERVER['PHP_SELF']);
+                exit;
+            }
+        }
+    }
+
 }
 
 // ==========================================

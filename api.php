@@ -271,6 +271,171 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             exit;
         }
 
+        // ==========================================
+        // СВОБОДНОЕ ПРОИЗВОДСТВО (вне заказа) — вкладка "Смена", режим 2
+        // ==========================================
+
+        // Список деталей, которые можно произвести в цехе текущего пользователя:
+        // пробегаем ВСЕ папки проектов, берём только не-"raw" позиции, у которых
+        // есть техкарта (routing) с workshop === цех пользователя.
+        if ($action === 'get_producible_items') {
+            $userWs = (int)($_SESSION['user']['current_workshop'] ?? 0);
+            $dbJsonDir = __DIR__ . '/db_json';
+            $producible = [];
+
+            if (is_dir($dbJsonDir)) {
+                foreach (scandir($dbJsonDir) as $dir) {
+                    if ($dir === '.' || $dir === '..' || !is_dir($dbJsonDir . '/' . $dir)) continue;
+
+                    $itemsFile = $dbJsonDir . '/' . $dir . '/items.json';
+                    $routingsFile = $dbJsonDir . '/' . $dir . '/routings.json';
+                    if (!file_exists($itemsFile) || !file_exists($routingsFile)) continue;
+
+                    $projectItems = json_read_locked($itemsFile, []);
+                    $projectRoutings = json_read_locked($routingsFile, []);
+
+                    foreach ($projectItems as $itemId => $item) {
+                        if (($item['type'] ?? '') === 'raw') continue;       // сырьё нельзя "произвести"
+                        if (!isset($projectRoutings[$itemId])) continue;      // нет техкарты — нечем производить
+
+                        $route = $projectRoutings[$itemId];
+                        if ((int)($route['workshop'] ?? -1) !== $userWs) continue; // не наш цех
+
+                        $producible[] = [
+                            'folder' => $dir,
+                            'item_id' => $itemId,
+                            'name' => $item['name'] ?? $itemId,
+                            'type' => $item['type'] ?? 'semi'
+                        ];
+                    }
+                }
+            }
+
+            usort($producible, function($a, $b) {
+                return strcmp($a['name'], $b['name']);
+            });
+
+            echo json_encode(['success' => true, 'items' => $producible]);
+            exit;
+        }
+
+        // Краткая информация о выбранной детали: проект, текущий остаток на складе
+        // цеха, родительские материалы (техкарта) с нормой расхода на 1 ед.
+        if ($action === 'get_item_production_info') {
+            if (empty($data['folder']) || empty($data['item_id'])) {
+                throw new Exception("Не указаны параметры позиции.");
+            }
+            $userWs = (int)($_SESSION['user']['current_workshop'] ?? 0);
+            $folder = preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $itemId = $data['item_id'];
+
+            $itemsFile = __DIR__ . '/db_json/' . $folder . '/items.json';
+            $routingsFile = __DIR__ . '/db_json/' . $folder . '/routings.json';
+            $projectItems = json_read_locked($itemsFile, []);
+            $projectRoutings = json_read_locked($routingsFile, []);
+
+            if (!isset($projectItems[$itemId]) || !isset($projectRoutings[$itemId])) {
+                throw new Exception("Позиция не найдена.");
+            }
+            $route = $projectRoutings[$itemId];
+            if ((int)($route['workshop'] ?? -1) !== $userWs) {
+                throw new Exception("Эта позиция не относится к вашему цеху.");
+            }
+
+            $workshopsMap = ProductionCore::loadWorkshopsRegistryStatic();
+            $stock = isset($workshopsMap[$userWs]['db']) ? json_read_locked(__DIR__ . '/' . $workshopsMap[$userWs]['db'], []) : [];
+
+            $findStockQty = function($id) use ($stock) {
+                foreach ($stock as $node) {
+                    if (($node['id'] ?? null) === $id) {
+                        return (float)($node['qty'] ?? 0);
+                    }
+                }
+                return 0.0;
+            };
+
+            $parentMaterials = [];
+            foreach (($route['input_items'] ?? []) as $input) {
+                $parentMaterials[] = [
+                    'item_id' => $input['item_id'],
+                    'name' => $projectItems[$input['item_id']]['name'] ?? $input['item_id'],
+                    'qty_per_unit' => (float)$input['qty_per_unit'],
+                    'current_stock' => $findStockQty($input['item_id'])
+                ];
+            }
+
+            echo json_encode([
+                'success' => true,
+                'project_name' => $folder,
+                'item_name' => $projectItems[$itemId]['name'] ?? $itemId,
+                'current_qty' => $findStockQty($itemId),
+                'output_ratio' => (float)($route['output_ratio'] ?? 1),
+                'parent_materials' => $parentMaterials
+            ]);
+            exit;
+        }
+
+        // Сама операция производства: пересчитываем норму расхода на введённое
+        // количество и атомарно списываем/приходуем на складе цеха (см.
+        // ProductionCore::produceFreeform).
+        if ($action === 'produce_item') {
+            if (empty($data['folder']) || empty($data['item_id']) || !isset($data['qty'])) {
+                throw new Exception("Не указаны параметры производства.");
+            }
+            $userWs = (int)($_SESSION['user']['current_workshop'] ?? 0);
+            $folder = preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $itemId = $data['item_id'];
+            $qty = (float)$data['qty'];
+
+            if ($qty <= 0) {
+                throw new Exception("Количество должно быть больше нуля.");
+            }
+
+            $itemsFile = __DIR__ . '/db_json/' . $folder . '/items.json';
+            $routingsFile = __DIR__ . '/db_json/' . $folder . '/routings.json';
+            $projectItems = json_read_locked($itemsFile, []);
+            $projectRoutings = json_read_locked($routingsFile, []);
+
+            if (!isset($projectItems[$itemId]) || !isset($projectRoutings[$itemId])) {
+                throw new Exception("Позиция не найдена.");
+            }
+            if (($projectItems[$itemId]['type'] ?? '') === 'raw') {
+                throw new Exception("Сырьё нельзя произвести — оно только поступает со склада.");
+            }
+
+            $route = $projectRoutings[$itemId];
+            if ((int)($route['workshop'] ?? -1) !== $userWs) {
+                throw new Exception("Эта позиция не относится к вашему цеху.");
+            }
+
+            $operationsCount = $qty / (float)($route['output_ratio'] ?? 1);
+            $requiredInputs = [];
+            foreach (($route['input_items'] ?? []) as $input) {
+                $requiredInputs[] = [
+                    'item_id' => $input['item_id'],
+                    'name' => $projectItems[$input['item_id']]['name'] ?? $input['item_id'],
+                    'qty' => $operationsCount * (float)$input['qty_per_unit']
+                ];
+            }
+
+            $workshopsMap = ProductionCore::loadWorkshopsRegistryStatic();
+            if (!isset($workshopsMap[$userWs]['db'])) {
+                throw new Exception("Для вашего цеха не настроен склад.");
+            }
+
+            $itemName = $projectItems[$itemId]['name'] ?? $itemId;
+            ProductionCore::produceFreeform($workshopsMap[$userWs]['db'], $itemId, $itemName, $qty, $requiredInputs);
+
+            try {
+                append_history_log('manual', $userWs, '', $itemName, $qty);
+            } catch (Exception $e) {
+                error_log('append_history_log (produce_item) failed: ' . $e->getMessage());
+            }
+
+            echo json_encode(['success' => true]);
+            exit;
+        }
+
         // Асинхронная смена активной папки проекта в сессии и отдача её изделий
         if ($action === 'change_active_folder') {
             if (empty($data['folder'])) {

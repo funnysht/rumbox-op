@@ -66,6 +66,7 @@ $typeLabels = [
     'production' => ['label' => 'Сдача', 'color' => '#4ade80'],
     'correction' => ['label' => 'Коррекция', 'color' => '#60a5fa'],
     'defect'     => ['label' => 'Брак', 'color' => '#f87171'],
+    'manual'     => ['label' => 'Ручная операция', 'color' => '#c084fc'],
 ];
 
 // Тот же список, но в форме, в которой его отдаёт get_history_logs (с уже
@@ -157,7 +158,8 @@ $logsForJs = array_map(function($log) use ($WORKSHOPS_DB) {
 const HISTORY_TYPE_LABELS = {
     production: { label: 'Сдача', color: '#4ade80' },
     correction: { label: 'Коррекция', color: '#60a5fa' },
-    defect: { label: 'Брак', color: '#f87171' }
+    defect: { label: 'Брак', color: '#f87171' },
+    manual: { label: 'Ручная операция', color: '#c084fc' }
 };
 
 function escapeHtmlHistory(str) {

@@ -781,6 +781,61 @@ class ProductionCore {
     }
 
     /**
+     * ==========================================
+     * СВОБОДНОЕ ПРОИЗВОДСТВО (вне заказа) — "Смена", режим 2
+     * ==========================================
+     * В отличие от processWarehouseTransfer() (где сырьё/полуфабрикат едет
+     * МЕЖДУ разными складами по графу заказа), здесь и списание компонентов,
+     * и приход готовой детали происходят на ОДНОМ И ТОМ ЖЕ складе — складе
+     * текущего цеха (материалы для производства уже должны там лежать).
+     * Поэтому вся операция — это ОДИН файл и ОДНА блокировка: проверяем
+     * достаточность ВСЕХ компонентов, и только если всего хватает — разом
+     * списываем их и приходуем результат. Если чего-то не хватает — Exception
+     * до какой-либо записи в файл (json_update_locked гарантирует, что при
+     * исключении внутри мутатора файл останется нетронутым).
+     *
+     * @param array $requiredInputs [ ['item_id'=>.., 'name'=>.., 'qty'=>..], ... ]
+     * @throws Exception если количества введены некорректно или материалов не хватает
+     */
+    public static function produceFreeform(string $workshopDbPath, string $itemId, string $itemName, float $qty, array $requiredInputs): array {
+        if ($qty <= 0.0001) {
+            throw new Exception("Количество к производству должно быть больше нуля.");
+        }
+
+        $absPath = __DIR__ . '/' . ltrim($workshopDbPath, '/');
+
+        return json_update_locked($absPath, function(array &$stock) use ($itemId, $itemName, $qty, $requiredInputs) {
+            // Индекс id -> позиция в массиве, чтобы не бегать по списку заново на каждый инпут
+            $index = [];
+            foreach ($stock as $i => $node) {
+                if (isset($node['id'])) {
+                    $index[$node['id']] = $i;
+                }
+            }
+
+            // Сначала проверяем ВСЕ компоненты — и только если хватает всех, что-то меняем
+            foreach ($requiredInputs as $input) {
+                $available = isset($index[$input['item_id']]) ? (float)($stock[$index[$input['item_id']]]['qty'] ?? 0) : 0.0;
+                if ($input['qty'] > $available + 0.0001) {
+                    throw new Exception("Недостаточно материала «{$input['name']}» на складе цеха: нужно " . round($input['qty'], 2) . ", есть " . round($available, 2) . ".");
+                }
+            }
+
+            // Всего хватает — списываем компоненты
+            foreach ($requiredInputs as $input) {
+                $stock[$index[$input['item_id']]]['qty'] = (float)$stock[$index[$input['item_id']]]['qty'] - $input['qty'];
+            }
+
+            // И приходуем произведённую деталь
+            if (isset($index[$itemId])) {
+                $stock[$index[$itemId]]['qty'] = (float)($stock[$index[$itemId]]['qty'] ?? 0) + $qty;
+            } else {
+                $stock[] = ['id' => $itemId, 'name' => $itemName, 'qty' => $qty];
+            }
+        });
+    }
+
+    /**
      * Прямая корректировка сданного количества из модалки
      */
     public function updateTaskProgress(string $orderId, string $taskId, float $qty): array {

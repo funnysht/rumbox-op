@@ -2,7 +2,7 @@
     {
         "id": "raw_PSPENOPL",
         "name": "Пенопласт 20 мм (сырой)",
-        "qty": 26
+        "qty": -2
     },
     {
         "id": "laser_PSPENOPL3",
@@ -17,16 +17,16 @@
     {
         "id": "laser_PSPENOPL1",
         "name": "PSPENOPL1 (лазер)",
-        "qty": 0
+        "qty": 18
     },
     {
         "id": "raw_carton",
         "name": "Картон 3мм (сырой)",
-        "qty": 0
+        "qty": 784
     },
     {
         "id": "laser_PSHANDLE",
         "name": "PSHANDLE (лазер)",
-        "qty": 0
+        "qty": 114
     }
 ]
