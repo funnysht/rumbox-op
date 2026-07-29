@@ -25,10 +25,6 @@
         "output_ratio": 1,
         "input_items": [
             {
-                "item_id": "laser_stiker",
-                "qty_per_unit": 1
-            },
-            {
                 "item_id": "laser_sticker",
                 "qty_per_unit": 1
             }

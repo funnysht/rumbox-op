@@ -312,7 +312,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
                         </div>
 
 						<!-- Асинхронная форма -->
-						<?php $isReady = ($task['status'] === 'READY'); ?>
+						<?php $isReady = ($task['status'] === 'READY'); $submittableDisplay = round($submittable, 4); ?>
 						<form class="quick-submit-form quick-ajax-form" 
      						data-folder="<?php echo htmlspecialchars($task['folder']); ?>" 
       						data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>" 
@@ -321,8 +321,9 @@ $my_active_tasks = array_reverse($my_active_tasks);
       						data-remains="<?php echo $submittable; ?>">
     
     						<div class="input-qty-wrapper" style="grid-column: span 2;">
-        						<span>Сдаю годных (остаток: <?php echo $submittable; ?>)</span>
-        						<input type="number" class="qty-input" min="0" max="<?php echo $submittable; ?>" step="any" value="<?php echo $submittable; ?>" required style="font-size: 1.2rem; padding: 14px;" <?php echo $isReady ? '' : 'disabled'; ?>>
+        						<span>Сдаю годных (остаток: <?php echo $submittableDisplay; ?>)</span>
+        						<input type="number" class="qty-input" min="0" step="any" value="<?php echo $submittableDisplay; ?>" required style="font-size: 1.2rem; padding: 14px;" <?php echo $isReady ? '' : 'disabled'; ?>>
+        						<small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Можно ввести больше, если материал физически неделим (например, целый лист/флакон) — остаток уйдёт на склад цеха.</small>
     						</div>
     						<button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2; <?php echo $isReady ? '' : 'opacity: 0.5; cursor: not-allowed;'; ?>" <?php echo $isReady ? '' : 'disabled title="Задача ещё не готова к сдаче"'; ?>>🔨 Сдать</button>
 						</form>
@@ -406,10 +407,13 @@ document.addEventListener('submit', async (e) => {
         return;
     }
 
-    if (qtyGood > remains) {
-        alert('Нельзя сдать больше, чем осталось по задаче (' + remains + ').');
-        return;
-    }
+    // Сдать БОЛЬШЕ, чем "положено по расчёту" (remains), — это нормально и намеренно
+    // разрешено: например, для сырья остаток может быть дробным (0.2857 листа), а
+    // физически берут целую единицу. Лишнее просто останется на складе цеха — вниз
+    // по графу заказа оно не протечёт (дочерние задачи всё равно капаются по своему
+    // собственному плану через getEffectiveAvailableQty на сервере). Поэтому здесь
+    // НЕТ блокирующей проверки qtyGood > remains — сразу передаём дальше, в проверку
+    // на брак (там качественное соответствие "правда" ли ввели лишнее)
 
     // Передаем расчетные параметры в функцию проверки несовпадений/брака
     // (qtyTaken здесь эквивалентен доступному остатку / плану на итерацию)
@@ -536,6 +540,7 @@ function renderTaskCardJS(task) {
     const isReady = task.status === 'READY';
     const disabledAttr = isReady ? '' : 'disabled';
     const btnDisabledStyle = isReady ? '' : 'opacity: 0.5; cursor: not-allowed;';
+    const submittableDisplay = Math.round(submittable * 10000) / 10000;
 
     return `
         <div class="task-order-card" id="task-card-${task.task_id}" data-order-id="${task.order_id}">
@@ -562,8 +567,9 @@ function renderTaskCardJS(task) {
                   data-total-qty="${total}"
                   data-remains="${submittable}">
                 <div class="input-qty-wrapper" style="grid-column: span 2;">
-                    <span>Сдаю годных (остаток: ${submittable})</span>
-                    <input type="number" class="qty-input" min="0" max="${submittable}" step="any" value="${submittable}" required style="font-size: 1.2rem; padding: 14px;" ${disabledAttr}>
+                    <span>Сдаю годных (остаток: ${submittableDisplay})</span>
+                    <input type="number" class="qty-input" min="0" step="any" value="${submittableDisplay}" required style="font-size: 1.2rem; padding: 14px;" ${disabledAttr}>
+                    <small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Можно ввести больше, если материал физически неделим (например, целый лист/флакон) — остаток уйдёт на склад цеха.</small>
                 </div>
                 <button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2; ${btnDisabledStyle}" ${disabledAttr} ${isReady ? '' : 'title="Задача ещё не готова к сдаче"'}>🔨 Сдать</button>
             </form>

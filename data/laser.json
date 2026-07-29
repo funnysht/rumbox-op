@@ -28,5 +28,15 @@
         "id": "laser_PSHANDLE",
         "name": "PSHANDLE (лазер)",
         "qty": 114
+    },
+    {
+        "id": "raw_paperA4",
+        "name": "Бумага самоклеящаяся А4",
+        "qty": 4.218847493575595e-15
+    },
+    {
+        "id": "laser_sticker",
+        "name": "Наклейка \"ПВА\"",
+        "qty": 0
     }
 ]

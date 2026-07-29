@@ -226,5 +226,140 @@
         "item": "PSHANDLE (сборка)",
         "qty": 10,
         "type": "manual"
+    },
+    {
+        "time": "2026-07-29 04:14:43",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "",
+        "item": "Клей \"ПВА\" (готовый)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-07-29 04:22:54",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A69800788A78",
+        "item": "Клей \"ПВА\"",
+        "qty": 150,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 04:22:57",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A69800788A78",
+        "item": "Флакон 15мл",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 04:23:02",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A69800788A78",
+        "item": "Флакон 15мл (наполненный)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 04:23:57",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A69800788A78",
+        "item": "Бумага самоклеящаяся А4",
+        "qty": 0.28571428571429,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 04:24:30",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A69800788A78",
+        "item": "Наклейка \"ПВА\"",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 04:24:43",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A69800788A78",
+        "item": "Наклейка \"ПВА\" (Сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 04:25:08",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A69800788A78",
+        "item": "Клей \"ПВА\" (готовый)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 06:17:52",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A699A2F1CD16",
+        "item": "Бумага самоклеящаяся А4",
+        "qty": 1,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 06:19:01",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A699A2F1CD16",
+        "item": "Наклейка \"ПВА\"",
+        "qty": 35,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 06:19:22",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A699A2F1CD16",
+        "item": "Наклейка \"ПВА\" (Сборка)",
+        "qty": 35,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 06:19:42",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A699A2F1CD16",
+        "item": "Клей \"ПВА\"",
+        "qty": 1000,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 06:19:52",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A699A2F1CD16",
+        "item": "Флакон 15мл",
+        "qty": 100,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 06:20:00",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A699A2F1CD16",
+        "item": "Флакон 15мл (наполненный)",
+        "qty": 30,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-29 06:20:08",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A699A2F1CD16",
+        "item": "Клей \"ПВА\" (готовый)",
+        "qty": 20,
+        "type": "production"
     }
 ]

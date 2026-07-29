@@ -43,5 +43,35 @@
         "id": "laser_PSPENOPL3",
         "name": "PSPENOPL3 (лазер)",
         "qty": 8
+    },
+    {
+        "id": "assembly_sticker",
+        "name": "Наклейка \"ПВА\" (Сборка)",
+        "qty": 45
+    },
+    {
+        "id": "raw_bottle15",
+        "name": "Флакон 15мл",
+        "qty": 70
+    },
+    {
+        "id": "assembly_bottle_glue",
+        "name": "Флакон 15мл (наполненный)",
+        "qty": 40
+    },
+    {
+        "id": "raw_glue",
+        "name": "Клей \"ПВА\"",
+        "qty": 550
+    },
+    {
+        "id": "fg_glue_PVA",
+        "name": "Клей \"ПВА\" (готовый)",
+        "qty": 10
+    },
+    {
+        "id": "laser_sticker",
+        "name": "Наклейка \"ПВА\"",
+        "qty": 45
     }
 ]

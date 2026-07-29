@@ -471,11 +471,12 @@ function renderOrderCardJS(order, workshopsMap) {
             // "Взято" отдельным полем не вводится — это и есть available_qty по умолчанию,
             // а если сдают меньше него, разница сама уходит в проверку на брак.
             let remain = (task.available_qty !== undefined && task.available_qty !== null) ? task.available_qty : (task.qty_to_produce - qtyProduced);
+            let remainDisplay = Math.round(remain * 10000) / 10000;
             quickAction = `
                 <div style="display: flex; gap: 6px; margin: 5px 0 0 0; align-items: flex-end;">
                     <div style="flex: 1;">
-                        <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю (остаток: ${remain})</label>
-                        <input type="number" id="quick-qty-${task.task_id}" data-remain="${remain}" value="${remain}" min="0" max="${remain}" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
+                        <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю (остаток: ${remainDisplay})</label>
+                        <input type="number" id="quick-qty-${task.task_id}" data-remain="${remain}" value="${remainDisplay}" min="0" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;" title="Можно ввести больше, если материал физически неделим — остаток уйдёт на склад цеха.">
                     </div>
                     <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;" onclick="submitTaskQuick('${escapeHtml(order.project_folder)}', '${escapeHtml(order.order_id)}', '${escapeHtml(task.task_id)}')">Сдать</button>
                 </div>`;
@@ -758,11 +759,12 @@ function refreshOrderChainStructure(folder, orderId) {
                     const quickContainer = taskCard.querySelector('.quick-action-container');
                     if(quickContainer && t.status === 'READY' && !quickContainer.querySelector('input')) {
                         const rem = (t.available_qty !== undefined && t.available_qty !== null) ? t.available_qty : (t.qty_to_produce - (t.qty_produced || 0));
+                        const remDisplay = Math.round(rem * 10000) / 10000;
                         quickContainer.innerHTML = `
                             <div style="display: flex; gap: 6px; margin: 5px 0 0 0; align-items: flex-end;">
                                 <div style="flex: 1;">
-                                    <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю (остаток: ${rem})</label>
-                                    <input type="number" id="quick-qty-${taskId}" data-remain="${rem}" value="${rem}" min="0" max="${rem}" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
+                                    <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю (остаток: ${remDisplay})</label>
+                                    <input type="number" id="quick-qty-${taskId}" data-remain="${rem}" value="${remDisplay}" min="0" step="any" required style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;" title="Можно ввести больше, если материал физически неделим — остаток уйдёт на склад цеха.">
                                 </div>
                                 <button type="button" class="btn btn-success" style="padding: 5px 12px; font-size: 12px; font-weight: bold;" onclick="submitTaskQuick('${folder}', '${orderId}', '${taskId}')">Сдать</button>
                             </div>`;

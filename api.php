@@ -698,15 +698,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                                 </div>
 
                                 <div class="quick-action-container">
-                                    <?php $remainQty = $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); ?>
+                                    <?php $remainQty = $task['qty_to_produce'] - ($task['qty_produced'] ?? 0); $remainQtyDisplay = round($remainQty, 4); ?>
                                     <?php if ($task['status'] === 'READY'): ?>
                                         <div style="display: flex; gap: 6px; margin: 5px 0 0 0; align-items: flex-end;">
                                             <div style="flex: 1;">
-                                                <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю (остаток: <?php echo $remainQty; ?>)</label>
+                                                <label style="font-size: 9px; color: #94a3b8; display: block; margin-bottom: 2px;">Сдаю (остаток: <?php echo $remainQtyDisplay; ?>)</label>
                                                 <input type="number" id="quick-qty-<?php echo $task['task_id']; ?>" 
                                                        data-remain="<?php echo $remainQty; ?>"
-                                                       value="<?php echo $remainQty; ?>" 
-                                                       min="0" max="<?php echo $remainQty; ?>" step="any" required 
+                                                       value="<?php echo $remainQtyDisplay; ?>" 
+                                                       min="0" step="any" required 
                                                        style="width: 100%; padding: 5px; border-radius: 4px; background: #0f172a; color: #fff; border: 1px solid #475569; font-size: 13px; text-align: center; box-sizing: border-box;">
                                             </div>
                                            <?php
