@@ -1324,5 +1324,14 @@
         "item": "Пенопласт 20 мм (сырой)",
         "qty": 5,
         "type": "production"
+    },
+    {
+        "time": "2026-08-02 06:48:33",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6EACBF1E6DB",
+        "item": "Картон 3мм (сырой)",
+        "qty": 10,
+        "type": "production"
     }
 ]
