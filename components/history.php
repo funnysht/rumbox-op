@@ -63,10 +63,11 @@ usort($logs, function($a, $b) {
 
 // Метки для колонки "Тип" — чисто визуальные, ни на что не влияют
 $typeLabels = [
-    'production' => ['label' => 'Сдача', 'color' => '#4ade80'],
-    'correction' => ['label' => 'Коррекция', 'color' => '#60a5fa'],
-    'defect'     => ['label' => 'Брак', 'color' => '#f87171'],
-    'manual'     => ['label' => 'Ручная операция', 'color' => '#c084fc'],
+    'production'       => ['label' => 'Сдача', 'color' => '#4ade80'],
+    'correction'       => ['label' => 'Коррекция', 'color' => '#60a5fa'],
+    'defect'           => ['label' => 'Брак', 'color' => '#f87171'],
+    'manual'           => ['label' => 'Ручная операция', 'color' => '#c084fc'],
+    'warehouse_pickup' => ['label' => 'Забрано со склада', 'color' => '#38bdf8'],
 ];
 
 // Тот же список, но в форме, в которой его отдаёт get_history_logs (с уже
@@ -159,7 +160,8 @@ const HISTORY_TYPE_LABELS = {
     production: { label: 'Сдача', color: '#4ade80' },
     correction: { label: 'Коррекция', color: '#60a5fa' },
     defect: { label: 'Брак', color: '#f87171' },
-    manual: { label: 'Ручная операция', color: '#c084fc' }
+    manual: { label: 'Ручная операция', color: '#c084fc' },
+    warehouse_pickup: { label: 'Забрано со склада', color: '#38bdf8' }
 };
 
 function escapeHtmlHistory(str) {

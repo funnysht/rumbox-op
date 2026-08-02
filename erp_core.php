@@ -559,30 +559,53 @@ class ProductionCore {
     public const FG_WAREHOUSE_ID = 7;          // Склад Готовой Продукции
  	/**
       * ==========================================
-      * АВТОМАТИЧЕСКОЕ СПИСАНИЕ / ПРИЁМКА ПО СКЛАДАМ
+      * АВТОМАТИЧЕСКОЕ СПИСАНИЕ / ПРИЁМКА ПО СКЛАДАМ — с делением "занято/свободно"
       * ==========================================
-      * Ключевой принцип: деталь нельзя ПЕРЕМЕСТИТЬ ("списать здесь, приходовать
-      * там") раньше, чем она вообще появилась на исходном складе. Для сырья
-      * (тип "raw") она уже физически лежит на центральном складе приёмки — эту
-      * связку можно перемещать сразу. А вот для полуфабриката ("semi") это
-      * НЕПРАВДА: он производится ПРЯМО СЕЙЧАС, его раньше в текущем цехе не
-      * было вообще — значит, сначала его нужно там СОЗДАТЬ (qty+), и только
-      * ПОТОМ смотреть, куда он идёт по графу дальше, и ПЕРЕМЕЩАТЬ. Раньше это
-      * было одним прямым списанием без предварительного создания — запись в
-      * цехе проваливалась в минус, хотя её там никто и не заводил.
+      * Ключевой принцип движения: деталь нельзя ПЕРЕМЕСТИТЬ ("списать здесь,
+      * приходовать там") раньше, чем она вообще появилась на исходном складе.
+      * Для сырья (тип "raw") она уже физически лежит на центральном складе
+      * приёмки. А для полуфабриката ("semi") это неправда — он производится
+      * ПРЯМО СЕЙЧАС, значит сначала его нужно СОЗДАТЬ, и только потом двигать
+      * дальше по графу.
+      *
+      * ВТОРОЙ принцип, из-за которого у каждой позиции склада теперь два поля
+      * (qty и qty_free): сколько бы ни сдали за один раз, заказу реально нужно
+      * не больше, чем (план - уже сдано). Всё, что СВЕРХ этого — цеховой
+      * перевыпуск партии (output_ratio > 1), сдача больше нормы (физически
+      * неделимый материал) — это ИЗЛИШЕК, который не адресован ничьему
+      * конкретному потреблению. Раньше такой излишек просто клали в общий qty
+      * вместе с "нужной" частью, и другая активная задача (даже эта же самая,
+      * при промежуточной сдаче) видела его как "свободный остаток" и предлагала
+      * забрать — хотя часть qty была на самом деле уже кому-то обещана. Теперь:
+      *   - "нужная" часть (не больше остатка плана задачи) идёт в обычный qty
+      *     и едет по графу как раньше;
+      *   - "излишек" сразу уходит в qty_free — отдельное поле, которое НИКТО,
+      *     кроме "Забрать со склада" и свободного производства, не трогает.
+      *
+      * excess считается на КАЖДОЙ сдаче отдельно: excess = min(qtyGood,
+      * max(0, qty_produced_ПОСЛЕ_этой_сдачи - qty_to_produce)). При нескольких
+      * частичных сдачах подряд это корректно: излишек засчитывается только на
+      * той сдаче, которая реально перекрыла план, а не задним числом.
       *
       *   1) 'raw'      — перемещение: с центрального склада приёмки → в цех
-      *                   операции "Взять со склада" (сама она ничего не
-      *                   производит, просто физически переносит материал).
-      *   2) raw-инпуты — списание из ТЕКУЩЕГО цеха (куда их положил шаг 1
-      *                   предыдущей операции), а не с центрального склада
-      *                   напрямую — иначе получилось бы двойное списание.
-      *   3) 'finished' — создание сразу на складе готовой продукции (дальше
-      *                   по графу двигать уже некуда).
-      *   4) 'semi'     — СНАЧАЛА создание в текущем цехе (то, что реально
-      *                   произвели — годное и брак вместе), ПОТОМ перемещение:
-      *                   годное — на склад(ы) следующего цеха по графу, брак —
-      *                   в "Изолятор брака".
+      *                   операции "Взять со склада". Нужная часть — в обычный
+      *                   qty цеха, излишек — сразу в qty_free цеха.
+      *   2) инпуты     — списание из ТЕКУЩЕГО цеха (куда их положил либо шаг 1
+      *                   выше, либо своя "создание+перемещение" ветка semi-
+      *                   задачи) — списываются ТОЛЬКО из обычного qty. Отсюда
+      *                   же видно, что для родителя-задачи не важно, откуда
+      *                   взялся его qty — свежепроизведён он или "Забран со
+      *                   склада" (тот тоже уходит в qty получателя, см.
+      *                   pickupFromWarehouse) — оба варианта одинаково
+      *                   потребляемы следующим шагом.
+      *   3) 'finished' — создание сразу на складе готовой продукции: нужная
+      *                   часть — в qty, излишек — в qty_free.
+      *   4) 'semi'     — СНАЧАЛА создание нужной части в обычном qty текущего
+      *                   цеха, ПОТОМ перемещение годного — на склад(ы)
+      *                   следующего цеха по графу; излишек — сразу в qty_free
+      *                   текущего цеха, никуда не движется. Брак — как и
+      *                   раньше, в "Изолятор брака" (без деления на free —
+      *                   резервировать в изоляторе нечего).
       *
       * Намеренно best-effort: если склад какого-то цеха не найден в реестре —
       * просто пропускаем этот шаг, не роняя всю сдачу задачи (граф заказа уже
@@ -606,56 +629,75 @@ class ProductionCore {
     $currentDb = $workshopsMap[$currentWorkshopId]['db'] ?? null;
     $isolatorDb = $workshopsMap[self::DEFECT_ISOLATOR_WORKSHOP_ID]['db'] ?? null;
 
+    // Сколько из ГОДНОЙ части этой сдачи реально нужно заказу (neededGoodQty),
+    // а сколько уже сверх его плана (excessQty). qty_produced в $task — это
+    // значение ПОСЛЕ текущей сдачи (так приходит из completeTask/
+    // submitTaskWithDefects), поэтому excess = ровно то, чем ЭТА сдача
+    // перекрыла план — задним числом ничего не пересчитывается.
+    $qtyProducedAfter = (float)($task['qty_produced'] ?? 0);
+    $qtyToProduce = (float)($task['qty_to_produce'] ?? 0);
+    $excessQty = min($qtyGood, max(0.0, $qtyProducedAfter - $qtyToProduce));
+    $neededGoodQty = $qtyGood - $excessQty;
+
     // 1. СЫРЬЁ ('raw'): не производство, а ПЕРЕМЕЩЕНИЕ — материал уже физически
     // лежит на центральном складе приёмки, эта операция просто везёт его в цех.
+    // Нужная часть — в обычный qty цеха, излишек (взяли больше, чем нужно —
+    // например, целый лист вместо доли листа) — сразу в qty_free цеха.
     // Брак на этом шаге (испортили прямо при выдаче) — сразу в изолятор, минуя цех.
     if ($outputItemType === 'raw') {
         $rawDb = $workshopsMap[self::RAW_WAREHOUSE_ID]['db'] ?? null;
-        if ($rawDb !== null) {
-            if ($qtyGood > 0.0001 && $currentDb !== null) {
-                self::moveStockQty($rawDb, [$currentDb], $outputItemId, $qtyGood, $outputItemName);
+        if ($rawDb !== null && $currentDb !== null) {
+            if ($neededGoodQty > 0.0001) {
+                self::moveStockQty($rawDb, [$currentDb], $outputItemId, $neededGoodQty, $outputItemName);
             }
-            if ($qtyDefect > 0.0001 && $isolatorDb !== null) {
-                self::moveStockQty($rawDb, [$isolatorDb], $outputItemId, $qtyDefect, $outputItemName);
+            if ($excessQty > 0.0001) {
+                self::moveToFreeStockQty($rawDb, $currentDb, $outputItemId, $excessQty, $outputItemName);
             }
+        }
+        if ($qtyDefect > 0.0001 && $rawDb !== null && $isolatorDb !== null) {
+            self::moveStockQty($rawDb, [$isolatorDb], $outputItemId, $qtyDefect, $outputItemName);
         }
         return; // у "raw"-задачи нет собственных инпутов и дальнейшей логики — на этом всё
     }
 
-    // 2. СПИСАНИЕ RAW-ИНПУТОВ ЭТОЙ ЗАДАЧИ — из ТЕКУЩЕГО цеха, куда их положил
-    // шаг 1 предыдущей операции "Взять со склада" (а не с центрального склада
-    // напрямую — тот уже был списан один раз именно там).
+    // 2. СПИСАНИЕ ВСЕХ ИНПУТОВ ЭТОЙ ЗАДАЧИ из ТЕКУЩЕГО цеха — и сырья, и
+    // полуфабрикатов, списываются ТОЛЬКО из обычного qty (qty_free инпутов эта
+    // задача не трогает — это не её материал, пока его явно не "Заберут").
     foreach ($task['inputs'] as $input) {
         $inputId = $input['item_id'];
-        $inputType = $this->items[$inputId]['type'] ?? null;
 
-        if ($inputType === 'raw' && $currentDb !== null) {
+        if ($currentDb !== null) {
             $qtyPerUnit = $input['total_qty'] / $task['qty_to_produce'];
-            $consumedRaw = $qtyPerUnit * $totalQty;
+            $consumedQty = $qtyPerUnit * $totalQty;
             $inputName = $input['name'] ?? $inputId;
-            self::adjustWarehouseQtyStatic($currentDb, $inputId, -$consumedRaw, $inputName);
+            self::adjustWarehouseQtyStatic($currentDb, $inputId, -$consumedQty, $inputName, 'qty');
         }
     }
 
-    // 3. ГОТОВАЯ ПРОДУКЦИЯ ('finished') — создаём сразу на складе ГП, дальше
-    // по графу двигать уже некуда. Брак — в изолятор, тоже созданием (эта
-    // деталь тоже физически не существовала нигде до этого момента).
+    // 3. ГОТОВАЯ ПРОДУКЦИЯ ('finished') — создаём сразу на складе ГП: нужная
+    // часть — в qty, излишек — в qty_free. Брак — в изолятор, обычным qty.
     if ($outputItemType === 'finished') {
-        if ($qtyGood > 0.0001 && isset($workshopsMap[self::FG_WAREHOUSE_ID]['db'])) {
-            self::createStockQty($workshopsMap[self::FG_WAREHOUSE_ID]['db'], $outputItemId, $qtyGood, $outputItemName);
+        if (isset($workshopsMap[self::FG_WAREHOUSE_ID]['db'])) {
+            $fgDb = $workshopsMap[self::FG_WAREHOUSE_ID]['db'];
+            if ($neededGoodQty > 0.0001) {
+                self::createStockQty($fgDb, $outputItemId, $neededGoodQty, $outputItemName);
+            }
+            if ($excessQty > 0.0001) {
+                self::createFreeStockQty($fgDb, $outputItemId, $excessQty, $outputItemName);
+            }
         }
         if ($qtyDefect > 0.0001 && $isolatorDb !== null) {
             self::createStockQty($isolatorDb, $outputItemId, $qtyDefect, $outputItemName);
         }
     }
 
-    // 4. ПОЛУФАБРИКАТЫ ('semi') — СНАЧАЛА создание в текущем цехе (то, что
-    // реально произвели — годное и брак вместе), ПОТОМ перемещение: годное —
-    // дальше по графу, брак — в изолятор.
+    // 4. ПОЛУФАБРИКАТЫ ('semi') — СНАЧАЛА создание нужной части в обычном qty
+    // текущего цеха, ПОТОМ перемещение дальше по графу; излишек — сразу в
+    // qty_free текущего цеха, никуда не движется (ничей конкретно не заказ).
     if ($outputItemType === 'semi' && $currentDb !== null) {
-        self::createStockQty($currentDb, $outputItemId, $totalQty, $outputItemName);
+        if ($neededGoodQty > 0.0001) {
+            self::createStockQty($currentDb, $outputItemId, $neededGoodQty, $outputItemName);
 
-        if ($qtyGood > 0.0001) {
             $nextDbs = [];
             foreach ($this->findDownstreamWorkshops($outputItemId) as $nextWsId) {
                 if (isset($workshopsMap[$nextWsId]['db'])) {
@@ -663,15 +705,132 @@ class ProductionCore {
                 }
             }
             if (!empty($nextDbs)) {
-                self::moveStockQty($currentDb, $nextDbs, $outputItemId, $qtyGood, $outputItemName);
+                self::moveStockQty($currentDb, $nextDbs, $outputItemId, $neededGoodQty, $outputItemName);
             }
         }
 
+        if ($excessQty > 0.0001) {
+            self::createFreeStockQty($currentDb, $outputItemId, $excessQty, $outputItemName);
+        }
+
         if ($qtyDefect > 0.0001 && $isolatorDb !== null) {
+            self::createStockQty($currentDb, $outputItemId, $qtyDefect, $outputItemName);
             self::moveStockQty($currentDb, [$isolatorDb], $outputItemId, $qtyDefect, $outputItemName);
         }
     }
 }
+    /**
+     * ==========================================
+     * "ЗАБРАТЬ СО СКЛАДА" — использовать уже готовый остаток вместо производства
+     * ==========================================
+     * Партии с output_ratio > 1 иногда дают больше, чем нужно текущему заказу
+     * (например, станок режет сразу 35 наклеек, а нужно 10 — 25 остаются лежать
+     * на складе цеха, см. processWarehouseTransfer). Этот метод позволяет задаче
+     * ДРУГОГО заказа (или той же самой) взять этот остаток напрямую со склада
+     * цеха, минуя реальное производство:
+     *   - родительские задачи (depends_on) вообще не участвуют и не проверяются —
+     *     их материал был списан ещё ТОГДА, когда этот остаток создавался, второй
+     *     раз его списывать нельзя;
+     *   - списываем СТРОГО из qty_free ("свободно") — это ровно то поле, куда
+     *     processWarehouseTransfer кладёт излишек сверх плана заказа, поэтому
+     *     никакого отдельного сканирования "кому что уже нужно" тут больше не
+     *     требуется: если это в qty_free, значит уже проверено, что это лишнее;
+     *   - засчитывается ровно min(запрошено, qty_free, сколько ещё нужно задаче);
+     *   - взятое количество уходит дальше по графу как обычная годная сдача —
+     *     то есть в обычный qty следующего цеха (теперь оно снова адресовано
+     *     конкретному заказу).
+     * Работает независимо от текущего статуса задачи (READY/WAITING) — раз есть
+     * готовый свободный остаток, ждать буфера от родителей не нужно.
+     */
+    public function pickupFromWarehouse(string $orderId, string $taskId, float $requestedQty): array {
+        if ($requestedQty <= 0.0001) {
+            throw new Exception("Введите количество больше нуля.");
+        }
+
+        $workshopsMap = self::loadWorkshopsRegistryStatic();
+
+        // Сначала смотрим, что это за задача и сколько ей ещё нужно — читаем
+        // под разделяемой блокировкой, чтобы не работать с совсем устаревшими данными
+        $peekOrders = json_read_locked($this->ordersFile, []);
+        if (!isset($peekOrders[$orderId]['tasks'][$taskId])) {
+            throw new Exception("Задача не найдена.");
+        }
+        $peekTask = $peekOrders[$orderId]['tasks'][$taskId];
+        $outputItemId = $peekTask['output_item_id'];
+        $outputItemName = $peekTask['output_item_name'] ?? $outputItemId;
+        $currentWorkshopId = (int)($peekTask['workshop'] ?? 0);
+        $remainingNeeded = (float)$peekTask['qty_to_produce'] - (float)($peekTask['qty_produced'] ?? 0);
+
+        if ($remainingNeeded <= 0.0001) {
+            throw new Exception("По этой задаче уже всё сдано.");
+        }
+
+        $workshopDb = $workshopsMap[$currentWorkshopId]['db'] ?? null;
+        if ($workshopDb === null) {
+            throw new Exception("Склад цеха не найден в справочнике.");
+        }
+        $absWorkshopPath = __DIR__ . '/' . ltrim($workshopDb, '/');
+
+        // Атомарно проверяем, что в qty_free реально есть запрошенное количество,
+        // и списываем оттуда ровно min(запрошенное, сколько ещё нужно задаче) —
+        // если человек попросил больше, чем задаче реально нужно, лишнее из
+        // qty_free не тратим, оно останется доступным для других заказов
+        $amount = 0.0;
+        json_update_locked($absWorkshopPath, function(array &$stock) use ($outputItemId, $requestedQty, $remainingNeeded, &$amount) {
+            foreach ($stock as &$node) {
+                if (($node['id'] ?? null) === $outputItemId) {
+                    $freeAvailable = (float)($node['qty_free'] ?? 0);
+                    if ($requestedQty > $freeAvailable + 0.0001) {
+                        throw new Exception("На складе цеха нет столько свободного остатка — доступно " . round($freeAvailable, 4) . ".");
+                    }
+                    $amount = min($requestedQty, $remainingNeeded);
+                    $node['qty_free'] = $freeAvailable - $amount;
+                    break;
+                }
+            }
+            unset($node);
+        });
+
+        if ($amount <= 0.0001) {
+            throw new Exception("На складе цеха нет свободного остатка этой детали.");
+        }
+
+        // Засчитываем взятое количество в прогресс задачи — БЕЗ проверки буфера
+        // родителей (computeAvailableBufferFromParent тут намеренно не вызывается)
+        $updatedOrder = null;
+        json_update_locked($this->ordersFile, function(array &$orders) use ($orderId, $taskId, $amount, &$updatedOrder) {
+            if (!isset($orders[$orderId]['tasks'][$taskId])) {
+                throw new Exception("Задача не найдена.");
+            }
+            $order = &$orders[$orderId];
+            $task = &$order['tasks'][$taskId];
+
+            $task['qty_produced'] = (float)($task['qty_produced'] ?? 0) + $amount;
+            if ($task['qty_produced'] >= $task['qty_to_produce'] - 0.0001) {
+                $task['status'] = 'COMPLETED';
+            }
+
+            $this->recalculateGraphStatuses($order);
+            $updatedOrder = $order;
+        });
+        $this->orders[$orderId] = $updatedOrder;
+
+        // Перемещаем взятое количество дальше по графу — в склад(ы) следующего цеха.
+        // Списывать со склада текущего цеха второй раз не нужно — это уже сделано выше.
+        foreach ($this->findDownstreamWorkshops($outputItemId) as $nextWsId) {
+            if (isset($workshopsMap[$nextWsId]['db'])) {
+                self::createStockQty($workshopsMap[$nextWsId]['db'], $outputItemId, $amount, $outputItemName);
+            }
+        }
+
+        return [
+            'amount' => $amount,
+            'item_name' => $outputItemName,
+            'workshop' => $currentWorkshopId,
+            'status' => $updatedOrder['tasks'][$taskId]['status'] ?? 'READY'
+        ];
+    }
+
     /**
      * Находит id всех цехов, чьи техкарты (routings) используют указанную деталь
      * как входящий материал — это и есть "следующий цех по графу" для этой ветки.
@@ -714,29 +873,48 @@ class ProductionCore {
     }
 
     /**
-     * Атомарно меняет qty позиции на складе конкретного цеха. Если позиции там ещё
-     * нет (например, конструктор структуры давно не пересохранялся) — создаёт её
-     * на лету, чтобы движение материала не терялось молча.
+     * Атомарно меняет значение конкретного ПОЛЯ (qty или qty_free) у позиции на
+     * складе цеха. Если позиции там ещё нет — создаёт её на лету, с ОБОИМИ
+     * полями сразу (для консистентности схемы — чтобы любой код, читающий файл
+     * склада, всегда мог рассчитывать на присутствие обоих полей).
+     *
+     *   - qty      — "занято": физически едет/лежит по графу конкретного
+     *                заказа, кем-то уже востребовано, потребится естественным
+     *                образом на следующем шаге. НЕ предлагается как остаток
+     *                для "Забрать со склада" и не трогается свободным
+     *                производством.
+     *   - qty_free — "свободно": никому конкретно не принадлежит прямо
+     *                сейчас — цеховой перевыпуск сверх плана заказа, выпуск
+     *                свободного производства, излишек от сдачи больше нормы.
+     *                Именно это поле показывается в UI и списывается при
+     *                "Забрать со склада" / свободном производстве.
      */
-    private function adjustWarehouseQty(string $relativeDbPath, string $itemId, float $delta, string $itemName = ''): void {
-        self::adjustWarehouseQtyStatic($relativeDbPath, $itemId, $delta, $itemName);
+    private function adjustWarehouseQty(string $relativeDbPath, string $itemId, float $delta, string $itemName = '', string $field = 'qty'): void {
+        self::adjustWarehouseQtyStatic($relativeDbPath, $itemId, $delta, $itemName, $field);
     }
 
-    public static function adjustWarehouseQtyStatic(string $relativeDbPath, string $itemId, float $delta, string $itemName = ''): void {
+    public static function adjustWarehouseQtyStatic(string $relativeDbPath, string $itemId, float $delta, string $itemName = '', string $field = 'qty'): void {
         $absPath = __DIR__ . '/' . ltrim($relativeDbPath, '/');
-        json_update_locked($absPath, function(array &$stock) use ($itemId, $delta, $itemName) {
+        json_update_locked($absPath, function(array &$stock) use ($itemId, $delta, $itemName, $field) {
             foreach ($stock as &$node) {
                 if (($node['id'] ?? null) === $itemId) {
-                    $node['qty'] = (float)($node['qty'] ?? 0) + $delta;
+                    $node[$field] = (float)($node[$field] ?? 0) + $delta;
+                    // Гарантируем присутствие ОБОИХ полей в записи, даже если раньше
+                    // (до этой правки) файл создавался только с одним из них
+                    if (!array_key_exists('qty', $node)) $node['qty'] = 0.0;
+                    if (!array_key_exists('qty_free', $node)) $node['qty_free'] = 0.0;
                     return;
                 }
             }
             unset($node);
-            $stock[] = [
+            $newNode = [
                 'id' => $itemId,
                 'name' => $itemName !== '' ? $itemName : $itemId,
-                'qty' => $delta
+                'qty' => 0.0,
+                'qty_free' => 0.0
             ];
+            $newNode[$field] = $delta;
+            $stock[] = $newNode;
         });
     }
 
@@ -745,14 +923,18 @@ class ProductionCore {
      * ПЕРЕИСПОЛЬЗУЕМЫЕ ПРИМИТИВЫ СКЛАДА: "СОЗДАНИЕ" И "ПЕРЕМЕЩЕНИЕ"
      * ==========================================
      * Осознанно разделены на два разных действия, а не одно "списать-приходовать":
-     *   - createStockQty()  — деталь СОЗДАЁТСЯ (появляется) на складе конкретного
-     *     цеха. Используется, когда позиции там раньше не было вообще — то есть
-     *     когда её физически ещё никто туда не добавлял (например, только что
-     *     произвели).
-     *   - moveStockQty()    — деталь УЖЕ ЕСТЬ на одном складе и физически
-     *     переезжает на другой (или сразу на несколько — при ветвлении графа
-     *     деталь может кормить несколько следующих цехов).
-     * Оба — public static, не требуют создания ProductionCore и НЕ завязаны на
+     *   - createStockQty()     — деталь СОЗДАЁТСЯ в обычном qty ("занято",
+     *     адресовано конкретному заказу).
+     *   - createFreeStockQty() — деталь СОЗДАЁТСЯ сразу в qty_free ("свободно",
+     *     никому не адресовано — излишек / свободное производство).
+     *   - moveStockQty()       — деталь УЖЕ ЕСТЬ в чьём-то обычном qty и
+     *     физически переезжает в обычный qty другого склада (или сразу
+     *     нескольких — при ветвлении графа).
+     *   - moveToFreeStockQty() — деталь УЖЕ ЕСТЬ в чьём-то обычном qty (внешнем,
+     *     например RAW_WAREHOUSE) и переезжает, но уже как qty_free получателя —
+     *     используется, когда физическое перемещение (сырьё со склада в цех)
+     *     превышает то, что реально нужно текущему заказу.
+     * Все — public static, не требуют создания ProductionCore и НЕ завязаны на
      * заказы/задачи — ими можно пользоваться и для ручных операций (приёмка,
      * инвентаризация, перемещение остатков между цехами вручную и т.п.).
      */
@@ -760,7 +942,14 @@ class ProductionCore {
         if ($qty <= 0.0001) {
             return;
         }
-        self::adjustWarehouseQtyStatic($relativeDbPath, $itemId, $qty, $itemName);
+        self::adjustWarehouseQtyStatic($relativeDbPath, $itemId, $qty, $itemName, 'qty');
+    }
+
+    public static function createFreeStockQty(string $relativeDbPath, string $itemId, float $qty, string $itemName = ''): void {
+        if ($qty <= 0.0001) {
+            return;
+        }
+        self::adjustWarehouseQtyStatic($relativeDbPath, $itemId, $qty, $itemName, 'qty_free');
     }
 
     /**
@@ -774,10 +963,18 @@ class ProductionCore {
         if (is_string($toRelativeDbPaths)) {
             $toRelativeDbPaths = [$toRelativeDbPaths];
         }
-        self::adjustWarehouseQtyStatic($fromRelativeDbPath, $itemId, -$qty, $itemName);
+        self::adjustWarehouseQtyStatic($fromRelativeDbPath, $itemId, -$qty, $itemName, 'qty');
         foreach ($toRelativeDbPaths as $toPath) {
-            self::adjustWarehouseQtyStatic($toPath, $itemId, $qty, $itemName);
+            self::adjustWarehouseQtyStatic($toPath, $itemId, $qty, $itemName, 'qty');
         }
+    }
+
+    public static function moveToFreeStockQty(string $fromRelativeDbPath, string $toRelativeDbPath, string $itemId, float $qty, string $itemName = ''): void {
+        if ($qty <= 0.0001) {
+            return;
+        }
+        self::adjustWarehouseQtyStatic($fromRelativeDbPath, $itemId, -$qty, $itemName, 'qty');
+        self::adjustWarehouseQtyStatic($toRelativeDbPath, $itemId, $qty, $itemName, 'qty_free');
     }
 
     /**
@@ -793,6 +990,13 @@ class ProductionCore {
      * списываем их и приходуем результат. Если чего-то не хватает — Exception
      * до какой-либо записи в файл (json_update_locked гарантирует, что при
      * исключении внутри мутатора файл останется нетронутым).
+     *
+     * ВАЖНО: компоненты списываются ТОЛЬКО из qty_free ("свободного" остатка) —
+     * обычный qty всегда кому-то уже адресован (в графе какого-то заказа), и
+     * свободное производство не имеет права его трогать, иначе можно случайно
+     * "съесть" материал, который на самом деле уже едет по чужому заказу.
+     * Сама произведённая деталь тоже целиком уходит в qty_free — она ни под
+     * какой заказ не создавалась, значит по определению свободна.
      *
      * @param array $requiredInputs [ ['item_id'=>.., 'name'=>.., 'qty'=>..], ... ]
      * @throws Exception если количества введены некорректно или материалов не хватает
@@ -813,27 +1017,32 @@ class ProductionCore {
                 }
             }
 
-            // Сначала проверяем ВСЕ компоненты — и только если хватает всех, что-то меняем
+            // Сначала проверяем ВСЕ компоненты (именно в qty_free) — и только
+            // если хватает всех, что-то меняем
             foreach ($requiredInputs as $input) {
-                $available = isset($index[$input['item_id']]) ? (float)($stock[$index[$input['item_id']]]['qty'] ?? 0) : 0.0;
+                $available = isset($index[$input['item_id']]) ? (float)($stock[$index[$input['item_id']]]['qty_free'] ?? 0) : 0.0;
                 if ($input['qty'] > $available + 0.0001) {
-                    throw new Exception("Недостаточно материала «{$input['name']}» на складе цеха: нужно " . round($input['qty'], 2) . ", есть " . round($available, 2) . ".");
+                    throw new Exception("Недостаточно свободного остатка «{$input['name']}» на складе цеха: нужно " . round($input['qty'], 2) . ", есть " . round($available, 2) . ".");
                 }
             }
 
-            // Всего хватает — списываем компоненты
+            // Всего хватает — списываем компоненты из qty_free
             foreach ($requiredInputs as $input) {
-                $stock[$index[$input['item_id']]]['qty'] = (float)$stock[$index[$input['item_id']]]['qty'] - $input['qty'];
+                $stock[$index[$input['item_id']]]['qty_free'] = (float)($stock[$index[$input['item_id']]]['qty_free'] ?? 0) - $input['qty'];
             }
 
-            // И приходуем произведённую деталь
+            // И приходуем произведённую деталь — тоже в qty_free, она свободна по определению
             if (isset($index[$itemId])) {
-                $stock[$index[$itemId]]['qty'] = (float)($stock[$index[$itemId]]['qty'] ?? 0) + $qty;
+                $stock[$index[$itemId]]['qty_free'] = (float)($stock[$index[$itemId]]['qty_free'] ?? 0) + $qty;
+                if (!array_key_exists('qty', $stock[$index[$itemId]])) {
+                    $stock[$index[$itemId]]['qty'] = 0.0;
+                }
             } else {
-                $stock[] = ['id' => $itemId, 'name' => $itemName, 'qty' => $qty];
+                $stock[] = ['id' => $itemId, 'name' => $itemName, 'qty' => 0.0, 'qty_free' => $qty];
             }
         });
     }
+
 
     /**
      * Прямая корректировка сданного количества из модалки

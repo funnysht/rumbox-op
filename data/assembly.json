@@ -2,76 +2,49 @@
     {
         "id": "assembly_PSPENOPL1",
         "name": "PSPENOPL1 (сборка)",
-        "qty": 4
+        "qty": 0,
+        "qty_free": 0
     },
     {
         "id": "assembly_PSPENOPL2",
         "name": "PSPENOPL2 (сборка)",
-        "qty": 0
+        "qty": 0,
+        "qty_free": 0
     },
     {
         "id": "assembly_PSPENOPL3",
         "name": "PSPENOPL3 (сборка)",
-        "qty": 0
+        "qty": 0,
+        "qty_free": 0
     },
     {
         "id": "raw_PIRATSHIP",
         "name": "Коробка Пиратский Корабль",
-        "qty": 0
+        "qty": 0,
+        "qty_free": 0
     },
     {
         "id": "assembly_PIRATSHIP",
         "name": "Коробка Пиратский Корабль (сборка)",
-        "qty": 10
+        "qty": 0,
+        "qty_free": 0
     },
     {
         "id": "assembly_PSHANDLE",
         "name": "PSHANDLE (сборка)",
-        "qty": 20
+        "qty": 0,
+        "qty_free": 0
     },
     {
         "id": "laser_PSPENOPL1",
         "name": "PSPENOPL1 (лазер)",
-        "qty": 4
+        "qty": 10,
+        "qty_free": 0
     },
     {
-        "id": "laser_PSHANDLE",
-        "name": "PSHANDLE (лазер)",
-        "qty": 0
-    },
-    {
-        "id": "laser_PSPENOPL3",
-        "name": "PSPENOPL3 (лазер)",
-        "qty": 8
-    },
-    {
-        "id": "assembly_sticker",
-        "name": "Наклейка \"ПВА\" (Сборка)",
-        "qty": 45
-    },
-    {
-        "id": "raw_bottle15",
-        "name": "Флакон 15мл",
-        "qty": 70
-    },
-    {
-        "id": "assembly_bottle_glue",
-        "name": "Флакон 15мл (наполненный)",
-        "qty": 40
-    },
-    {
-        "id": "raw_glue",
-        "name": "Клей \"ПВА\"",
-        "qty": 550
-    },
-    {
-        "id": "fg_glue_PVA",
-        "name": "Клей \"ПВА\" (готовый)",
-        "qty": 10
-    },
-    {
-        "id": "laser_sticker",
-        "name": "Наклейка \"ПВА\"",
-        "qty": 45
+        "id": "laser_PSPENOPL2",
+        "name": "PSPENOPL2 (лазер)",
+        "qty": 8,
+        "qty_free": 0
     }
 ]

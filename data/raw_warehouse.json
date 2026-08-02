@@ -2,31 +2,19 @@
     {
         "id": "raw_PSPENOPL",
         "name": "Пенопласт 20 мм (сырой)",
-        "qty": 303
+        "qty": 94,
+        "qty_free": 0
     },
     {
         "id": "raw_carton",
         "name": "Картон 3мм (сырой)",
-        "qty": 202
+        "qty": 77,
+        "qty_free": 0
     },
     {
         "id": "raw_PIRATSHIP",
         "name": "Коробка Пиратский Корабль",
-        "qty": 101
-    },
-    {
-        "id": "raw_paperA4",
-        "name": "Бумага самоклеящаяся А4",
-        "qty": -1.28571428571429
-    },
-    {
-        "id": "raw_bottle15",
-        "name": "Флакон 15мл",
-        "qty": -110
-    },
-    {
-        "id": "raw_glue",
-        "name": "Клей \"ПВА\"",
-        "qty": -1150
+        "qty": 88,
+        "qty_free": 0
     }
 ]

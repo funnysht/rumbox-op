@@ -141,8 +141,8 @@ if (is_dir($dbJsonDir)) {
 
     #viewport { flex: 1; position: relative; overflow: hidden; cursor: grab; background-image: radial-gradient(#22222c 1px, transparent 1px); background-size: 30px 30px; }
     #viewport:active { cursor: grabbing; }
-    #workspace { position: absolute;overflow: visible; width: 5000px; height: 4000px; top: 0; Left: 0; transform-origin: 0 0;}
-    #svg-canvas { position: absolute; top: 0; left: 0; width: 10000px; height: 10000px; min-width: 10000px; min-height: 10000px; overflow:visible; pointer-events: none; z-index: 10; }
+    #workspace { position: absolute;overflow: visible; width: 20000px; height: 20000px; top: 0; Left: 0; transform-origin: 0 0;}
+    #svg-canvas { position: absolute; top: 0; left: 0; width: 20000px; height: 20000px; min-width: 20000px; min-height: 20000px; overflow:visible; pointer-events: none; z-index: 10; }
 
     #zoom-badge { position: absolute; bottom: 15px; right: 15px; background: rgba(0,0,0,0.8); padding: 5px 10px; border-radius: 15px; font-size: 0.8rem; border: 1px solid #444; z-index: 9; pointer-events: none; }
 
@@ -193,6 +193,47 @@ if (is_dir($dbJsonDir)) {
     .const-modal h4 { margin-top: 0; margin-bottom: 15px; color: #ff9800; font-size: 1.1rem; }
     .const-modal select { width: 100%; background: #111115; border: 1px solid #444; color: white; padding: 8px; border-radius: 4px; font-size: 0.9rem; margin-bottom: 20px; outline: none; }
     .const-modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+/* Адаптация для мобильных устройств (Конструктор) */
+@media (max-width: 768px) {
+    .constructor-container {
+        flex-direction: column;
+        height: 90vh;
+    }
+    .const-sidebar {
+        width: 100%;
+        border-right: none;
+        border-top: 2px solid #2a2a35;
+        order: 2; /* Опускаем свойства вниз */
+        flex: 0 0 45%; 
+    }
+    .const-main-area {
+        order: 1; /* Холст наверх */
+        flex: 0 0 55%; 
+    }
+    .const-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 10px;
+    }
+    .const-header-left {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .const-controls {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 5px;
+    }
+    .const-btn {
+        flex: 1 1 45%; /* Кнопки в два столбца */
+        font-size: 0.75rem;
+        padding: 8px 4px;
+    }
+    .const-modal {
+        width: 95%;
+    }
+}
 </style>
 
 <!-- Динамические списки автоподстановки (datalist) -->
@@ -456,15 +497,22 @@ if (is_dir($dbJsonDir)) {
 
         const block = blocksRegistry[selectedNodeId];
 
-        let workshopOptions = '';
-        if (Array.isArray(workshopsDb) && workshopsDb.length > 0) {
-            workshopsDb.forEach(ws => {
-                const isSelected = (block.workshop == ws.id || block.workshop === ws.name) ? 'selected' : '';
-                workshopOptions += `<option value="${ws.id}" ${isSelected}>${ws.name}</option>`;
-            });
-        } else {
-            workshopOptions = `<option value="" disabled selected>Нет доступных цехов</option>`;
-        }
+		let workshopOptions = '';
+		        if (Array.isArray(workshopsDb) && workshopsDb.length > 0) {
+		            
+		            // 1. Проверяем, пустое ли сейчас значение цеха (учитываем и '' и ' ' и null)
+		            const isNoneSelected = (!block.workshop || block.workshop.trim() === '') ? 'selected' : '';
+		            
+		            // 2. ДОБАВЛЯЕМ ПУСТУЮ ОПЦИЮ В САМОЕ НАЧАЛО
+		            workshopOptions += `<option value=" " disabled ${isNoneSelected}>-- Выберите цех --</option>`;
+		
+		            workshopsDb.forEach(ws => {
+		                const isSelected = (block.workshop == ws.id || block.workshop === ws.name) ? 'selected' : '';
+		                workshopOptions += `<option value="${ws.id}" ${isSelected}>${ws.name}</option>`;
+		            });
+		        } else {
+		            workshopOptions = `<option value=" " disabled selected>Нет доступных цехов</option>`;
+		        }
 
         // Поиск входящих связей для отображения расходов сырья
         const incomingLinks = connections.filter(c => c.to === selectedNodeId).map(c => c.from);
@@ -957,4 +1005,87 @@ window.drawConnections = function() {
     };
 
 })();
+// ==========================================
+// ОБНОВЛЕННЫЙ МОДУЛЬ СОВМЕСТИМОСТИ СО СМАРТФОНАМИ
+// Поддержка касаний (перетаскивание) и щипка (масштабирование)
+// ==========================================
+function enableTouchConversion(elementId) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    
+    let initialPinchDistance = null;
+
+    const touch2Mouse = (e) => {
+        // 1. ЕСЛИ ДВА ПАЛЬЦА - ОБРАБАТЫВАЕМ КАК МАСШТАБИРОВАНИЕ (КОЛЕСИКО МЫШИ)
+        if (e.touches && e.touches.length === 2) {
+            if (e.cancelable) e.preventDefault(); // Блокируем стандартный зум браузера
+            
+            const touch1 = e.touches[0];
+            const touch2 = e.touches[1];
+            
+            // Вычисляем расстояние между двумя пальцами
+            const currentDistance = Math.hypot(
+                touch1.clientX - touch2.clientX,
+                touch1.clientY - touch2.clientY
+            );
+
+            if (e.type === 'touchstart') {
+                initialPinchDistance = currentDistance;
+            } else if (e.type === 'touchmove') {
+                if (initialPinchDistance) {
+                    // Разница расстояний: если пальцы сдвигаются - отдаляем, раздвигаются - приближаем
+                    const delta = initialPinchDistance - currentDistance;
+                    
+                    // Центр между двумя пальцами (чтобы зум происходил туда, где держим пальцы)
+                    const centerX = (touch1.clientX + touch2.clientX) / 2;
+                    const centerY = (touch1.clientY + touch2.clientY) / 2;
+                    
+                    // Генерируем фейковое событие колесика мыши
+                    const wheelEvent = new WheelEvent('wheel', {
+                        bubbles: true,
+                        cancelable: true,
+                        clientX: centerX,
+                        clientY: centerY,
+                        deltaY: delta * 2 // умножаем на 2 для скорости (можно изменить чувствительность)
+                    });
+                    
+                    e.target.dispatchEvent(wheelEvent);
+                    
+                    // Обновляем дистанцию для следующего шага свайпа
+                    initialPinchDistance = currentDistance; 
+                }
+            }
+            return; // Прерываемся, чтобы это не считалось перетаскиванием
+        }
+
+        // Сброс, если пальцев больше не 2
+        if (e.touches && e.touches.length < 2) {
+            initialPinchDistance = null;
+        }
+
+        // 2. ЕСЛИ ОДИН ПАЛЕЦ - СТАНДАРТНОЕ ПЕРЕТАСКИВАНИЕ (ИМИТАЦИЯ КЛИКОВ МЫШИ)
+        if (e.touches && e.touches.length === 1 || e.type === 'touchend' || e.type === 'touchcancel') {
+            const touch = e.changedTouches[0];
+            const type = e.type === 'touchstart' ? 'mousedown' : 
+                         e.type === 'touchmove' ? 'mousemove' : 'mouseup';
+            
+            const mouseEvent = new MouseEvent(type, {
+                bubbles: true, cancelable: true,
+                clientX: touch.clientX, clientY: touch.clientY
+            });
+            
+            touch.target.dispatchEvent(mouseEvent);
+            if (e.cancelable) e.preventDefault(); 
+        }
+    };
+
+    // Добавляем слушатели событий
+    el.addEventListener('touchstart', touch2Mouse, {passive: false});
+    el.addEventListener('touchmove', touch2Mouse, {passive: false});
+    el.addEventListener('touchend', touch2Mouse, {passive: false});
+    el.addEventListener('touchcancel', touch2Mouse, {passive: false});
+}
+
+// Запускаем
+enableTouchConversion('viewport');   // Для файла constructor.php
 </script>

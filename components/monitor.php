@@ -196,6 +196,38 @@ if (is_dir($dbJsonDir)) {
     .m-badge.ready { background: #1e3a8a; color: #60a5fa; }
     .m-badge.progressing { background: #7c2d12; color: #fb923c; }
     .m-badge.completed { background: #064e3b; color: #34d399; }
+/* Адаптация для мобильных устройств (Монитор) */
+@media (max-width: 768px) {
+    .monitor-container {
+        flex-direction: column;
+        height: 90vh; /* Увеличиваем высоту на телефоне */
+    }
+    .monitor-sidebar {
+        width: 100%;
+        border-right: none;
+        border-top: 2px solid #2a2a35;
+        order: 2; /* Опускаем панель свойств вниз */
+        flex: 0 0 40%; /* Панель занимает 40% экрана */
+    }
+    .monitor-main-area {
+        order: 1; /* Холст поднимаем наверх */
+        flex: 0 0 60%; /* Холст занимает 60% экрана */
+    }
+    .monitor-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 10px;
+    }
+    .monitor-header-left {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+    .order-selector {
+        max-width: 100%;
+    }
+}
 </style>
 
 <div class="monitor-container">
@@ -533,4 +565,87 @@ if (is_dir($dbJsonDir)) {
         `;
     }
 })();
+// ==========================================
+// ОБНОВЛЕННЫЙ МОДУЛЬ СОВМЕСТИМОСТИ СО СМАРТФОНАМИ
+// Поддержка касаний (перетаскивание) и щипка (масштабирование)
+// ==========================================
+function enableTouchConversion(elementId) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    
+    let initialPinchDistance = null;
+
+    const touch2Mouse = (e) => {
+        // 1. ЕСЛИ ДВА ПАЛЬЦА - ОБРАБАТЫВАЕМ КАК МАСШТАБИРОВАНИЕ (КОЛЕСИКО МЫШИ)
+        if (e.touches && e.touches.length === 2) {
+            if (e.cancelable) e.preventDefault(); // Блокируем стандартный зум браузера
+            
+            const touch1 = e.touches[0];
+            const touch2 = e.touches[1];
+            
+            // Вычисляем расстояние между двумя пальцами
+            const currentDistance = Math.hypot(
+                touch1.clientX - touch2.clientX,
+                touch1.clientY - touch2.clientY
+            );
+
+            if (e.type === 'touchstart') {
+                initialPinchDistance = currentDistance;
+            } else if (e.type === 'touchmove') {
+                if (initialPinchDistance) {
+                    // Разница расстояний: если пальцы сдвигаются - отдаляем, раздвигаются - приближаем
+                    const delta = initialPinchDistance - currentDistance;
+                    
+                    // Центр между двумя пальцами (чтобы зум происходил туда, где держим пальцы)
+                    const centerX = (touch1.clientX + touch2.clientX) / 2;
+                    const centerY = (touch1.clientY + touch2.clientY) / 2;
+                    
+                    // Генерируем фейковое событие колесика мыши
+                    const wheelEvent = new WheelEvent('wheel', {
+                        bubbles: true,
+                        cancelable: true,
+                        clientX: centerX,
+                        clientY: centerY,
+                        deltaY: delta * 2 // умножаем на 2 для скорости (можно изменить чувствительность)
+                    });
+                    
+                    e.target.dispatchEvent(wheelEvent);
+                    
+                    // Обновляем дистанцию для следующего шага свайпа
+                    initialPinchDistance = currentDistance; 
+                }
+            }
+            return; // Прерываемся, чтобы это не считалось перетаскиванием
+        }
+
+        // Сброс, если пальцев больше не 2
+        if (e.touches && e.touches.length < 2) {
+            initialPinchDistance = null;
+        }
+
+        // 2. ЕСЛИ ОДИН ПАЛЕЦ - СТАНДАРТНОЕ ПЕРЕТАСКИВАНИЕ (ИМИТАЦИЯ КЛИКОВ МЫШИ)
+        if (e.touches && e.touches.length === 1 || e.type === 'touchend' || e.type === 'touchcancel') {
+            const touch = e.changedTouches[0];
+            const type = e.type === 'touchstart' ? 'mousedown' : 
+                         e.type === 'touchmove' ? 'mousemove' : 'mouseup';
+            
+            const mouseEvent = new MouseEvent(type, {
+                bubbles: true, cancelable: true,
+                clientX: touch.clientX, clientY: touch.clientY
+            });
+            
+            touch.target.dispatchEvent(mouseEvent);
+            if (e.cancelable) e.preventDefault(); 
+        }
+    };
+
+    // Добавляем слушатели событий
+    el.addEventListener('touchstart', touch2Mouse, {passive: false});
+    el.addEventListener('touchmove', touch2Mouse, {passive: false});
+    el.addEventListener('touchend', touch2Mouse, {passive: false});
+    el.addEventListener('touchcancel', touch2Mouse, {passive: false});
+}
+
+// Запускаем
+enableTouchConversion('m-viewport'); // Для файла monitor.php
 </script>

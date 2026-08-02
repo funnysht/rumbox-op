@@ -240,6 +240,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             $dbJsonDir = __DIR__ . '/db_json';
             $myTasks = [];
 
+            // Остаток склада текущего цеха — читаем один раз (все задачи ниже относятся
+            // к одному и тому же $userWs), дальше просто ищем по item_id для каждой задачи.
+            // "Свободный" остаток — это буквально поле qty_free: processWarehouseTransfer
+            // уже кладёт туда только настоящий излишек (цеховой перевыпуск, сдача больше
+            // нормы, свободное производство), поэтому никакого дополнительного сканирования
+            // заказов тут больше не нужно — раньше это было дорогой операцией на каждый
+            // запрос (а get_my_tasks дёргается поллингом каждые ~3 сек).
+            $workshopsMapForStock = ProductionCore::loadWorkshopsRegistryStatic();
+            $currentWorkshopStock = isset($workshopsMapForStock[$userWs]['db'])
+                ? json_read_locked(__DIR__ . '/' . $workshopsMapForStock[$userWs]['db'], [])
+                : [];
+            $findWorkshopFreeQty = function($itemId) use ($currentWorkshopStock) {
+                foreach ($currentWorkshopStock as $node) {
+                    if (($node['id'] ?? null) === $itemId) {
+                        return (float)($node['qty_free'] ?? 0);
+                    }
+                }
+                return 0.0;
+            };
+
             if (is_dir($dbJsonDir)) {
                 foreach (scandir($dbJsonDir) as $dir) {
                     if ($dir === '.' || $dir === '..' || !is_dir($dbJsonDir . '/' . $dir)) continue;
@@ -258,7 +278,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                                     // Реально доступное к сдаче количество (с учётом общего
                                     // буфера родителя на всех параллельных потребителей),
                                     // а не просто "сколько осталось по собственному плану"
-                                    'available_qty' => ProductionCore::getEffectiveAvailableQty($order, $task)
+                                    'available_qty' => ProductionCore::getEffectiveAvailableQty($order, $task),
+                                    // Свободный остаток этой же детали на складе цеха (qty_free) —
+                                    // с прошлых партий, где output_ratio > 1 дал больше, чем нужно
+                                    // было заказу, или сдали больше нормы
+                                    'warehouse_stock' => $findWorkshopFreeQty($task['output_item_id'] ?? '')
                                 ]);
                             }
                         }
@@ -268,6 +292,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             $myTasks = array_reverse($myTasks);
 
             echo json_encode(['success' => true, 'tasks' => $myTasks]);
+            exit;
+        }
+
+        // "Забрать со склада": засчитать в задачу уже готовый остаток вместо
+        // реального производства — родителей это не трогает вообще.
+        if ($action === 'pickup_from_warehouse') {
+            if (empty($data['folder']) || empty($data['order_id']) || empty($data['task_id']) || !isset($data['qty'])) {
+                throw new Exception("Недостаточно параметров.");
+            }
+            $projectDir = __DIR__ . '/db_json/' . preg_replace('/[\/\\?%*:|"<>\s]/', '_', $data['folder']);
+            $core = new ProductionCore($projectDir);
+            $result = $core->pickupFromWarehouse($data['order_id'], $data['task_id'], (float)$data['qty']);
+
+            try {
+                append_history_log('warehouse_pickup', $result['workshop'], $data['order_id'], $result['item_name'], $result['amount']);
+            } catch (Exception $e) {
+                error_log('append_history_log (pickup_from_warehouse) failed: ' . $e->getMessage());
+            }
+
+            echo json_encode(['success' => true, 'amount' => $result['amount'], 'status' => $result['status']]);
             exit;
         }
 
@@ -345,10 +389,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             $workshopsMap = ProductionCore::loadWorkshopsRegistryStatic();
             $stock = isset($workshopsMap[$userWs]['db']) ? json_read_locked(__DIR__ . '/' . $workshopsMap[$userWs]['db'], []) : [];
 
-            $findStockQty = function($id) use ($stock) {
+            $findFreeQty = function($id) use ($stock) {
                 foreach ($stock as $node) {
                     if (($node['id'] ?? null) === $id) {
-                        return (float)($node['qty'] ?? 0);
+                        return (float)($node['qty_free'] ?? 0);
                     }
                 }
                 return 0.0;
@@ -360,7 +404,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                     'item_id' => $input['item_id'],
                     'name' => $projectItems[$input['item_id']]['name'] ?? $input['item_id'],
                     'qty_per_unit' => (float)$input['qty_per_unit'],
-                    'current_stock' => $findStockQty($input['item_id'])
+                    'current_stock' => $findFreeQty($input['item_id'])
                 ];
             }
 
@@ -368,7 +412,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                 'success' => true,
                 'project_name' => $folder,
                 'item_name' => $projectItems[$itemId]['name'] ?? $itemId,
-                'current_qty' => $findStockQty($itemId),
+                'current_qty' => $findFreeQty($itemId),
                 'output_ratio' => (float)($route['output_ratio'] ?? 1),
                 'parent_materials' => $parentMaterials
             ]);

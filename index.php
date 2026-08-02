@@ -157,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                             return; // такая позиция уже есть на складе — не трогаем
                         }
                     }
-                    $stock[] = ['id' => $itemId, 'name' => $itemName, 'qty' => 0];
+                    $stock[] = ['id' => $itemId, 'name' => $itemName, 'qty' => 0, 'qty_free' => 0];
                 });
             }
         }
@@ -188,7 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                             return; // такая позиция уже есть на складе — не трогаем
                         }
                     }
-                    $stock[] = ['id' => $productId, 'name' => $itemName, 'qty' => 0];
+                    $stock[] = ['id' => $productId, 'name' => $itemName, 'qty' => 0, 'qty_free' => 0];
                 });
             }
         }
@@ -476,6 +476,50 @@ if (!isset($_SESSION['user'])): ?>
                 </div>
             <?php endif; ?>
         </nav>
+	<script>
+		// =========================================
+		// УМНЫЙ МЕНЕДЖЕР ЗАКРЫТИЯ ВСПЛЫВАЮЩИХ МЕНЮ
+		// =========================================
+		
+		document.addEventListener('click', (e) => {
+		    const target = e.target;
+		
+		    // Вспомогательная функция закрытия всех меню
+		    const closeAll = () => {
+		        document.querySelectorAll('.up-menu.show, .profile-menu.show, #profile-dropdown.show').forEach(m => {
+		            m.classList.remove('show');
+		        });
+		    };
+		
+		    // 1. Клик по ЛЮБОЙ кнопке/ссылке внутри всплывающего меню -> закрываем всё
+		    const clickedInsideMenuItem = target.closest('.up-menu button, .up-menu a, .up-menu-btn, .profile-menu button, .profile-menu a');
+		    if (clickedInsideMenuItem) {
+		        closeAll();
+		        return;
+		    }
+		
+		    // 2. Клик по иконке в нижней панели (переключение между кнопками)
+		    const navItem = target.closest('.nav-item');
+		    if (navItem) {
+		        // Находим меню, привязанное к ЭТОЙ конкретной кнопке
+		        const thisMenu = navItem.querySelector('.up-menu, .profile-menu, #profile-dropdown') ||
+		                         (navItem.dataset.target ? document.querySelector('#' + navItem.dataset.target) : null);
+		
+		        // Закрываем ВСЕ ДРУГИЕ меню, чтобы не висело 2 штуки одновременно
+		        document.querySelectorAll('.up-menu.show, .profile-menu.show, #profile-dropdown.show').forEach(m => {
+		            if (m !== thisMenu) {
+		                m.classList.remove('show');
+		            }
+		        });
+		        return;
+		    }
+		
+		    // 3. Клик вне нижней панели — закрываем всё
+		    if (!target.closest('.bottom-nav')) {
+		        closeAll();
+		    }
+		});
+	</script>
 </body>
 </html>
 <?php endif; ?>

@@ -20,6 +20,25 @@ $dbJsonDir = __DIR__ . '/../db_json';
 $my_active_tasks = [];
 $available_orders = []; // Для фильтра: [id => ['name' => ..., 'count' => ...]]
 
+// Остатки склада ТЕКУЩЕГО цеха — читаем один раз (все задачи ниже относятся к
+// одному и тому же $user_ws), дальше просто ищем по item_id для каждой задачи.
+// "Свободный" остаток — это буквально поле qty_free: processWarehouseTransfer
+// уже кладёт туда только настоящий излишек (цеховой перевыпуск партии сверх
+// output_ratio > 1, сдача больше нормы, свободное производство), поэтому
+// никакого дополнительного сканирования заказов тут больше не нужно.
+$currentWorkshopStock = [];
+if (isset($WORKSHOPS_DB[$user_ws]['db'])) {
+    $currentWorkshopStock = json_read_locked(__DIR__ . '/' . ltrim($WORKSHOPS_DB[$user_ws]['db'], '/'), []);
+}
+$findWorkshopFreeQty = function($itemId) use ($currentWorkshopStock) {
+    foreach ($currentWorkshopStock as $node) {
+        if (($node['id'] ?? null) === $itemId) {
+            return (float)($node['qty_free'] ?? 0);
+        }
+    }
+    return 0.0;
+};
+
 if (is_dir($dbJsonDir)) {
     $dirs = scandir($dbJsonDir);
     foreach ($dirs as $dir) {
@@ -33,14 +52,18 @@ if (is_dir($dbJsonDir)) {
                         // Фильтруем: только наш цех И только невыполненные задачи
                         if ((int)($task['workshop'] ?? 0) === $user_ws && $task['status'] !== 'COMPLETED') {
                             $productLabel = $order['product_name'] ?? $order['product_id'];
-                            
+
                             $my_active_tasks[] = array_merge($task, [
                                 'order_id' => $orderId,
                                 'folder' => $dir,
                                 'product_name' => $productLabel,
                                 // Реально доступное к сдаче количество (учитывает общий буфер
                                 // родителя на всех параллельных потребителей, не только план задачи)
-                                'available_qty' => ProductionCore::getEffectiveAvailableQty($order, $task)
+                                'available_qty' => ProductionCore::getEffectiveAvailableQty($order, $task),
+                                // Свободный остаток этой же детали на складе цеха (qty_free) —
+                                // с прошлых партий, где output_ratio > 1 дал больше, чем нужно
+                                // было заказу, или сдали больше нормы
+                                'warehouse_stock' => $findWorkshopFreeQty($task['output_item_id'] ?? '')
                             ]);
 
                             // Собираем статистику для фильтра
@@ -66,7 +89,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
     :root {
         --mobile-padding: 12px;
     }
-
+ 
     /* Тумблер режимов — более компактный на мобильных */
     .toggle-switch-container {
         display: flex;
@@ -113,7 +136,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
     }
     input:checked + .ios-slider { background-color: #3b82f6; }
     input:checked + .ios-slider:before { transform: translateX(20px); }
-
+ 
     /* Блок быстрой фильтрации для ТСД */
     .mobile-filter-box {
         background: #141416;
@@ -141,7 +164,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
         font-weight: 600;
         outline: none;
     }
-
+ 
     /* Мобильные карточки задач */
     .task-order-card {
         background: #181822;
@@ -173,7 +196,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
     .task-status-pill.ready { background: #1e3a8a; color: #60a5fa; }
     .task-status-pill.waiting { background: #27272a; color: #a1a1aa; }
     .task-status-pill.progressing { background: #7c2d12; color: #fb923c; }
-
+ 
     /* Оптимизация формы ввода для пальцев */
     .quick-submit-form {
         display: grid;
@@ -206,6 +229,40 @@ $my_active_tasks = array_reverse($my_active_tasks);
         text-align: center;
         margin: 0;
     }
+
+    /* Ряд из двух карточек-половинок: слева "Сдать", справа "Забрать со склада" */
+    .shift-actions-row {
+        display: flex;
+        gap: 10px;
+        align-items: stretch;
+    }
+    .shift-actions-row .quick-submit-form {
+        flex: 1;
+        grid-template-columns: 1fr; /* теперь это уже половина строки — колонка одна */
+    }
+    .pickup-warehouse-block {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        background: #101014;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #2a3f52;
+    }
+    .pickup-warehouse-block input[type="number"] {
+        width: 100%;
+        padding: 12px 8px;
+        background: #1c1c1f;
+        border: 1px solid #3f3f46;
+        color: white;
+        border-radius: 6px;
+        font-size: 1.1rem;
+        font-weight: bold;
+        text-align: center;
+        margin: 0;
+        box-sizing: border-box;
+    }
     .btn-mobile-submit {
         width: 100%;
         padding: 12px var(--mobile-padding);
@@ -220,7 +277,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
         cursor: pointer;
         transition: background-color 0.2s;
     }
-
+ 
     /* Мобильная адаптация старого режима */
     .manual-grid {
         display: flex;
@@ -237,6 +294,7 @@ $my_active_tasks = array_reverse($my_active_tasks);
         font-weight: bold;
     }
 </style>
+
 
 <!-- Переключатель режимов работы смены -->
 <div class="toggle-switch-container">
@@ -308,25 +366,51 @@ $my_active_tasks = array_reverse($my_active_tasks);
                             
                             <div style="font-size: 0.8rem; color: #a1a1aa; background: #202026; padding: 6px; border-radius: 4px; text-align: center;">
                                 Сделано: <strong style="color:#fff;" id="produced-text-<?php echo htmlspecialchars($task['task_id']); ?>"><?php echo $produced; ?></strong> из <strong><?php echo $total; ?></strong> | Осталось: <strong style="color:#4ade80;" id="remains-text-<?php echo htmlspecialchars($task['task_id']); ?>"><?php echo $remains; ?></strong>
+                                <?php $warehouseStock = round((float)($task['warehouse_stock'] ?? 0), 4); ?>
+                                <?php if ($warehouseStock > 0.0001): ?>
+                                    | На складе: <strong style="color:#38bdf8;" id="warehouse-stock-text-<?php echo htmlspecialchars($task['task_id']); ?>"><?php echo $warehouseStock; ?></strong>
+                                <?php endif; ?>
                             </div>
                         </div>
 
-						<!-- Асинхронная форма -->
-						<?php $isReady = ($task['status'] === 'READY'); $submittableDisplay = round($submittable, 4); ?>
-						<form class="quick-submit-form quick-ajax-form" 
-     						data-folder="<?php echo htmlspecialchars($task['folder']); ?>" 
-      						data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>" 
-      						data-task-id="<?php echo htmlspecialchars($task['task_id']); ?>"
-      						data-total-qty="<?php echo $total; ?>"
-      						data-remains="<?php echo $submittable; ?>">
+						<div class="shift-actions-row">
+							<!-- Асинхронная форма -->
+							<?php $isReady = ($task['status'] === 'READY'); $submittableDisplay = round($submittable, 4); ?>
+							<form class="quick-submit-form quick-ajax-form" 
+     							data-folder="<?php echo htmlspecialchars($task['folder']); ?>" 
+      							data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>" 
+      							data-task-id="<?php echo htmlspecialchars($task['task_id']); ?>"
+      							data-total-qty="<?php echo $total; ?>"
+      							data-remains="<?php echo $submittable; ?>">
     
-    						<div class="input-qty-wrapper" style="grid-column: span 2;">
-        						<span>Сдаю годных (остаток: <?php echo $submittableDisplay; ?>)</span>
-        						<input type="number" class="qty-input" min="0" step="any" value="<?php echo $submittableDisplay; ?>" required style="font-size: 1.2rem; padding: 14px;" <?php echo $isReady ? '' : 'disabled'; ?>>
-        						<small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Можно ввести больше, если материал физически неделим (например, целый лист/флакон) — остаток уйдёт на склад цеха.</small>
-    						</div>
-    						<button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2; <?php echo $isReady ? '' : 'opacity: 0.5; cursor: not-allowed;'; ?>" <?php echo $isReady ? '' : 'disabled title="Задача ещё не готова к сдаче"'; ?>>🔨 Сдать</button>
-						</form>
+    							<div class="input-qty-wrapper">
+        							<span>Сдаю годных (остаток: <?php echo $submittableDisplay; ?>)</span>
+        							<input type="number" class="qty-input" min="0" step="any" value="<?php echo $submittableDisplay; ?>" required style="font-size: 1.2rem; padding: 14px;" <?php echo $isReady ? '' : 'disabled'; ?>>
+        							<small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Можно ввести больше, если материал физически неделим — остаток уйдёт на склад цеха.</small>
+    							</div>
+    							<button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="<?php echo $isReady ? '' : 'opacity: 0.5; cursor: not-allowed;'; ?>" <?php echo $isReady ? '' : 'disabled title="Задача ещё не готова к сдаче"'; ?>>🔨 Сдать</button>
+							</form>
+
+							<?php if ($warehouseStock > 0.0001): ?>
+								<?php $pickupDefault = round(min($warehouseStock, $submittable > 0 ? $submittable : $warehouseStock), 4); ?>
+								<div class="pickup-warehouse-block">
+									<div class="input-qty-wrapper">
+										<span>Забрать со склада (доступно: <?php echo $warehouseStock; ?>)</span>
+										<input type="number" class="pickup-qty-input" id="pickup-qty-<?php echo htmlspecialchars($task['task_id']); ?>" min="0" max="<?php echo $warehouseStock; ?>" step="any" value="<?php echo $pickupDefault; ?>">
+										<small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Готовая деталь с прошлой партии — родителей это не трогает.</small>
+									</div>
+									<button type="button" class="btn btn-secondary pickup-warehouse-btn" 
+											id="pickup-btn-<?php echo htmlspecialchars($task['task_id']); ?>"
+											data-folder="<?php echo htmlspecialchars($task['folder']); ?>"
+											data-order-id="<?php echo htmlspecialchars($task['order_id']); ?>"
+											data-task-id="<?php echo htmlspecialchars($task['task_id']); ?>"
+											style="background: #1e3a5f; color: #7dd3fc; border: 1px solid #38bdf8;"
+											onclick="pickupFromWarehouse(this)">
+										📦 Забрать
+									</button>
+								</div>
+							<?php endif; ?>
+						</div>
                     </div>
                 <?php endforeach; ?>
 
@@ -541,6 +625,7 @@ function renderTaskCardJS(task) {
     const disabledAttr = isReady ? '' : 'disabled';
     const btnDisabledStyle = isReady ? '' : 'opacity: 0.5; cursor: not-allowed;';
     const submittableDisplay = Math.round(submittable * 10000) / 10000;
+    const warehouseStock = (task.warehouse_stock !== undefined && task.warehouse_stock !== null) ? Math.round(parseFloat(task.warehouse_stock) * 10000) / 10000 : 0;
 
     return `
         <div class="task-order-card" id="task-card-${task.task_id}" data-order-id="${task.order_id}">
@@ -557,27 +642,93 @@ function renderTaskCardJS(task) {
                 </div>
                 <div style="font-size: 0.8rem; color: #a1a1aa; background: #202026; padding: 6px; border-radius: 4px; text-align: center;">
                     Сделано: <strong style="color:#fff;" id="produced-text-${task.task_id}">${produced}</strong> из <strong>${total}</strong> | Осталось: <strong style="color:#4ade80;" id="remains-text-${task.task_id}">${remains}</strong>
+                    ${warehouseStock > 0.0001 ? ` | На складе: <strong style="color:#38bdf8;" id="warehouse-stock-text-${task.task_id}">${warehouseStock}</strong>` : ''}
                 </div>
             </div>
 
-            <form class="quick-submit-form quick-ajax-form"
-                  data-folder="${escapeHtmlShift(task.folder)}"
-                  data-order-id="${escapeHtmlShift(task.order_id)}"
-                  data-task-id="${escapeHtmlShift(task.task_id)}"
-                  data-total-qty="${total}"
-                  data-remains="${submittable}">
-                <div class="input-qty-wrapper" style="grid-column: span 2;">
-                    <span>Сдаю годных (остаток: ${submittableDisplay})</span>
-                    <input type="number" class="qty-input" min="0" step="any" value="${submittableDisplay}" required style="font-size: 1.2rem; padding: 14px;" ${disabledAttr}>
-                    <small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Можно ввести больше, если материал физически неделим (например, целый лист/флакон) — остаток уйдёт на склад цеха.</small>
-                </div>
-                <button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="grid-column: span 2; ${btnDisabledStyle}" ${disabledAttr} ${isReady ? '' : 'title="Задача ещё не готова к сдаче"'}>🔨 Сдать</button>
-            </form>
+            <div class="shift-actions-row">
+                <form class="quick-submit-form quick-ajax-form"
+                      data-folder="${escapeHtmlShift(task.folder)}"
+                      data-order-id="${escapeHtmlShift(task.order_id)}"
+                      data-task-id="${escapeHtmlShift(task.task_id)}"
+                      data-total-qty="${total}"
+                      data-remains="${submittable}">
+                    <div class="input-qty-wrapper">
+                        <span>Сдаю годных (остаток: ${submittableDisplay})</span>
+                        <input type="number" class="qty-input" min="0" step="any" value="${submittableDisplay}" required style="font-size: 1.2rem; padding: 14px;" ${disabledAttr}>
+                        <small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Можно ввести больше, если материал физически неделим — остаток уйдёт на склад цеха.</small>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="${btnDisabledStyle}" ${disabledAttr} ${isReady ? '' : 'title="Задача ещё не готова к сдаче"'}>🔨 Сдать</button>
+                </form>
+                ${warehouseStock > 0.0001 ? `
+                <div class="pickup-warehouse-block">
+                    <div class="input-qty-wrapper">
+                        <span>Забрать со склада (доступно: ${warehouseStock})</span>
+                        <input type="number" class="pickup-qty-input" id="pickup-qty-${task.task_id}" min="0" max="${warehouseStock}" step="any" value="${Math.round(Math.min(warehouseStock, submittable > 0 ? submittable : warehouseStock) * 10000) / 10000}">
+                        <small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Готовая деталь с прошлой партии — родителей это не трогает.</small>
+                    </div>
+                    <button type="button" class="btn btn-secondary pickup-warehouse-btn"
+                            id="pickup-btn-${task.task_id}"
+                            data-folder="${escapeHtmlShift(task.folder)}"
+                            data-order-id="${escapeHtmlShift(task.order_id)}"
+                            data-task-id="${escapeHtmlShift(task.task_id)}"
+                            style="background: #1e3a5f; color: #7dd3fc; border: 1px solid #38bdf8;"
+                            onclick="pickupFromWarehouse(this)">
+                        📦 Забрать
+                    </button>
+                </div>` : ''}
+            </div>
         </div>`;
 }
 
 function escapeHtmlShift(string) {
     return String(string).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+// ==========================================
+// "ЗАБРАТЬ СО СКЛАДА": использовать уже готовый остаток детали (например,
+// станок за раз печатает 35 наклеек, заказу нужно 10 — 25 оседают на складе
+// цеха и доступны следующим заказам без повторного производства). Родителей
+// это не трогает вообще — материал под них был списан ещё тогда, когда этот
+// остаток создавался.
+// ==========================================
+function pickupFromWarehouse(btn) {
+    const folder = btn.dataset.folder;
+    const orderId = btn.dataset.orderId;
+    const taskId = btn.dataset.taskId;
+
+    const qtyInput = document.getElementById('pickup-qty-' + taskId);
+    const qty = qtyInput ? parseFloat(qtyInput.value) : NaN;
+
+    if (isNaN(qty) || qty <= 0) {
+        alert('Укажите корректное количество для забора со склада.');
+        return;
+    }
+
+    const nativeText = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = '⏳ Забираем...';
+
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pickup_from_warehouse', folder: folder, order_id: orderId, task_id: taskId, qty: qty })
+    })
+    .then(res => res.json())
+    .then(result => {
+        if (!result.success) {
+            throw new Error(result.error || 'Не удалось забрать со склада.');
+        }
+        // Своё же изменение отражаем в снимке сразу, чтобы фоновый поллинг
+        // не считал это "новым" изменением зря на следующем тике
+        delete __tasksSnapshot[taskId];
+        if (typeof pollMyTasks === 'function') pollMyTasks();
+    })
+    .catch(err => {
+        alert(err.message);
+        btn.disabled = false;
+        btn.innerText = nativeText;
+    });
 }
 
 // ==========================================

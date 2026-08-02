@@ -340,7 +340,7 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     margin-top: 8px;
 }
 /* =========================================
-   ОБНОВЛЕННЫЙ МОБИЛЬНЫЙ НИЖНИЙ НАВИГАТОР (GLASSMORPHISM V2)
+   МОБИЛЬНЫЙ НИЖНИЙ НАВИГАТОР (БЕЗ СТРЕЛОЧЕК)
    ========================================= */
 
 .bottom-nav {
@@ -349,7 +349,6 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     left: 0;
     right: 0;
     width: 100%;
-    /* Ультра-прозрачный стеклянный фон */
     background: rgba(15, 15, 20, 0.45);
     backdrop-filter: blur(25px) saturate(200%);
     -webkit-backdrop-filter: blur(25px) saturate(200%);
@@ -387,7 +386,6 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     color: var(--accent);
 }
 
-/* Обертка для иконки с подсвечником при активности */
 .nav-item .icon-wrapper {
     display: flex;
     align-items: center;
@@ -421,7 +419,7 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     color: var(--accent);
 }
 
-/* --- Главная кнопка "Смена" --- */
+/* --- Кнопка "Смена" --- */
 .nav-item.main-action {
     transform: translateY(-10px);
 }
@@ -460,7 +458,7 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     margin-top: 2px;
 }
 
-/* --- Аватарка в панели --- */
+/* --- Аватарка --- */
 .user-profile-container {
     position: relative;
     display: flex;
@@ -487,28 +485,28 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     border-color: var(--accent);
 }
 
-/* --- Базовые стили для ВСЕХ всплывающих меню (Popups) --- */
+/* --- ВСПЛЫВАЮЩИЕ МЕНЮ (Плавающие плашки без стрелок) --- */
 .up-menu,
-.profile-menu {
+.profile-menu,
+#profile-dropdown {
     position: absolute;
-    bottom: calc(100% + 14px);
-    background: rgba(22, 22, 28, 0.88);
+    bottom: calc(100% + 12px);
+    background: rgba(22, 22, 28, 0.92);
     backdrop-filter: blur(25px) saturate(180%);
     -webkit-backdrop-filter: blur(25px) saturate(180%);
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 16px;
     padding: 6px;
-    min-width: 145px;
+    min-width: 150px;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.3);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), 
-                transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 0.18s ease, transform 0.18s ease;
     z-index: 10000;
     box-sizing: border-box;
 }
 
-/* Дефолтное позиционирование (по центру) */
+/* По центру (по умолчанию) */
 .up-menu {
     left: 50%;
     transform: translateX(-50%) translateY(8px) scale(0.95);
@@ -520,53 +518,22 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     transform: translateX(-50%) translateY(0) scale(1);
 }
 
-.up-menu::after {
-    content: '';
-    position: absolute;
-    bottom: -6px;
-    left: 50%;
-    transform: translateX(-50%) rotate(45deg);
-    width: 10px;
-    height: 10px;
-    background: rgba(22, 22, 28, 0.88);
-    border-right: 1px solid rgba(255, 255, 255, 0.12);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-/* --- ПОЗИЦИОНИРОВАНИЕ ДЛЯ КРАЙНИХ КНОПОК ЭКРАНА --- */
-
-/* Левое меню (Админ - 1-я кнопка) */
-#admin-up-menu {
+/* Левые меню (Админ и Структура) — привязка к левому краю */
+#admin-up-menu,
+#struct-up-menu {
     left: 0;
     right: auto;
     transform: translateY(8px) scale(0.95);
 }
 
-#admin-up-menu.show {
-    transform: translateY(0) scale(1);
-}
-
-#admin-up-menu::after {
-    left: 24px;
-    transform: rotate(45deg);
-}
-
-/* Меню Структуры (2-я кнопка) */
-#struct-up-menu {
-    left: -15px;
-    transform: translateY(8px) scale(0.95);
-}
-
+#admin-up-menu.show,
 #struct-up-menu.show {
+    opacity: 1;
+    pointer-events: auto;
     transform: translateY(0) scale(1);
 }
 
-#struct-up-menu::after {
-    left: 38px;
-    transform: rotate(45deg);
-}
-
-/* Правое меню (Профиль - последняя кнопка) */
+/* Правое меню (Профиль) — привязка к правому краю */
 .profile-menu,
 #profile-dropdown {
     left: auto;
@@ -581,16 +548,6 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
     transform: translateY(0) scale(1);
 }
 
-.profile-menu::after,
-#profile-dropdown::after {
-    left: auto;
-    right: 24px;
-    transform: rotate(45deg);
-    background: rgba(22, 22, 28, 0.88);
-    border-right: 1px solid rgba(255, 255, 255, 0.12);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-}
-
 .profile-menu-header {
     padding: 8px 12px;
     text-align: center;
@@ -602,7 +559,9 @@ code { font-family: monospace; background-color: #121214; padding: 2px 4px; bord
 }
 
 /* Кнопки внутри всплывающих меню */
-.up-menu-btn {
+.up-menu-btn,
+.up-menu button,
+.profile-menu button {
     display: flex;
     align-items: center;
     justify-content: flex-start;

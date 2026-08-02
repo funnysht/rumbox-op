@@ -370,5 +370,959 @@
         "item": "Картон 3мм (сырой)",
         "qty": 10,
         "type": "production"
+    },
+    {
+        "time": "2026-07-29 18:28:20",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "",
+        "item": "Флакон 15мл (наполненный)",
+        "qty": 30,
+        "type": "manual"
+    },
+    {
+        "time": "2026-07-30 04:01:01",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A69D75AF1AC5",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-30 04:01:35",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A69D75AF1AC5",
+        "item": "PSHANDLE (лазер)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-30 04:12:03",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "ORD-6A69D75AF1AC5",
+        "item": "PSPENOPL1 (сборка)",
+        "qty": 4,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-30 10:29:28",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "Картон 3мм (сырой)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:29:35",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 30,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:29:56",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "PSHANDLE (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:29:59",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:30:01",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:30:05",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:30:16",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "PSHANDLE (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:30:18",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "Коробка Пиратский Корабль",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:30:20",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "PSPENOPL3 (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:30:23",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "Коробка Пиратский Корабль (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:30:25",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "PSPENOPL2 (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:30:27",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "PSPENOPL1 (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:30:30",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B275E50096",
+        "item": "Упаковочная коробка (готовая)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:33:47",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B287423161",
+        "item": "Бумага самоклеящаяся А4",
+        "qty": 1,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:33:57",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B287423161",
+        "item": "Наклейка \"ПВА\"",
+        "qty": 35,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:34:48",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B287423161",
+        "item": "Клей \"ПВА\"",
+        "qty": 5000,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:34:59",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B287423161",
+        "item": "Флакон 15мл",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:35:04",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B287423161",
+        "item": "Флакон 15мл (наполненный)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:35:15",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B287423161",
+        "item": "Наклейка \"ПВА\" (Сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:35:20",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B287423161",
+        "item": "Клей \"ПВА\" (готовый)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:37:28",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Наклейка \"ПВА\" (Сборка)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-30 10:37:34",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Наклейка \"ПВА\" (Сборка)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-30 10:38:49",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Клей \"ПВА\"",
+        "qty": 100,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:38:57",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Клей \"ПВА\"",
+        "qty": 200,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-30 10:39:22",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Флакон 15мл (наполненный)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-30 10:41:06",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Бумага самоклеящаяся А4",
+        "qty": 1,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:41:28",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Наклейка \"ПВА\"",
+        "qty": 35,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:43:39",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Флакон 15мл",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:44:03",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Флакон 15мл",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:46:05",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Флакон 15мл (наполненный)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:46:11",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2959D1B15",
+        "item": "Клей \"ПВА\" (готовый)",
+        "qty": 20,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:56:53",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 3,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:15",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 30,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:23",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:24",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:27",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "Картон 3мм (сырой)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:30",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:33",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "PSHANDLE (лазер)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:41",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "PSPENOPL1 (сборка)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:43",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "PSPENOPL2 (сборка)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:44",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "PSPENOPL3 (сборка)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:47",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "Коробка Пиратский Корабль",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:51",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "PSHANDLE (сборка)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:57:54",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "Коробка Пиратский Корабль (сборка)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 10:58:01",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B2DD429719",
+        "item": "Упаковочная коробка (готовая)",
+        "qty": 11,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 11:57:13",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B3BC0EB32A",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 11:57:25",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B3BC0EB32A",
+        "item": "PSHANDLE (лазер)",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 12:19:02",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6B4128A8E14",
+        "item": "PSHANDLE (лазер)",
+        "qty": 2,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-30 12:19:11",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6B4128A8E14",
+        "item": "PSHANDLE (лазер)",
+        "qty": 0.5,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-30 12:19:26",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B4128A8E14",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 1.25,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 12:19:35",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B4128A8E14",
+        "item": "Пенопласт 20 мм (готовый)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 18:20:23",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6B83C8E0A2F",
+        "item": "Бумага самоклеящаяся А4",
+        "qty": 1,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 18:21:46",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B83C8E0A2F",
+        "item": "Клей \"ПВА\"",
+        "qty": 2750,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 18:22:20",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6B83C8E0A2F",
+        "item": "Флакон 15мл",
+        "qty": 200,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-30 18:22:46",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "",
+        "item": "Флакон 15мл (наполненный)",
+        "qty": 30,
+        "type": "manual"
+    },
+    {
+        "time": "2026-07-30 18:23:17",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "ORD-6A6B83C8E0A2F",
+        "item": "Флакон 15мл (наполненный)",
+        "qty": 30,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-31 05:19:10",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "Картон 3мм (сырой)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:19:14",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 30,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:19:17",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:19:19",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:19:22",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:19:24",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "PSHANDLE (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:19:49",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "Коробка Пиратский Корабль",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:19:52",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "PSPENOPL3 (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:19:55",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "Коробка Пиратский Корабль (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:19:58",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "PSHANDLE (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:20:00",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "PSPENOPL2 (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:20:02",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "PSPENOPL1 (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:21:10",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6C303C762D9",
+        "item": "Упаковочная коробка (готовая)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:37:46",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "",
+        "item": "PSHANDLE (сборка)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-07-31 05:38:29",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6C30E9B0A85",
+        "item": "Коробка Пиратский Корабль",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:38:56",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "",
+        "item": "Коробка Пиратский Корабль (сборка)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-07-31 05:41:07",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6C30E9B0A85",
+        "item": "Коробка Пиратский Корабль (сборка)",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 05:41:24",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "ORD-6A6C30E9B0A85",
+        "item": "Коробка Пиратский Корабль (сборка)",
+        "qty": 5,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-07-31 21:29:21",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6D12FF43D47",
+        "item": "Коробка Пиратский Корабль",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:29:45",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6D12FF43D47",
+        "item": "Коробка Пиратский Корабль",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:30:54",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 30,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:31:07",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "Картон 3мм (сырой)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:31:16",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:31:20",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:31:23",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "PSHANDLE (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:31:25",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:31:49",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 3,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:32:27",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 7,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:32:36",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "PSPENOPL1 (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-07-31 21:32:39",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6D12EE53E6A",
+        "item": "PSPENOPL2 (сборка)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-08-02 02:20:30",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 02:20:38",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 02:21:27",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6EA994C9E88",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 02:23:59",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6EA994C9E88",
+        "item": "Картон 3мм (сырой)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-08-02 02:24:52",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 99,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 02:25:12",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 2,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 02:25:39",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6EA994C9E88",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 30,
+        "type": "production"
+    },
+    {
+        "time": "2026-08-02 02:25:45",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6EA994C9E88",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 2,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 03:05:18",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 03:05:32",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 03:05:42",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6EACBF1E6DB",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 05:36:48",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 30,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 05:36:55",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 05:36:58",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 05:37:22",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6EACBF1E6DB",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 8,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 05:37:31",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6EACBF1E6DB",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 5,
+        "type": "production"
     }
 ]

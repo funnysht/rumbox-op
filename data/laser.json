@@ -2,41 +2,37 @@
     {
         "id": "raw_PSPENOPL",
         "name": "Пенопласт 20 мм (сырой)",
-        "qty": -2
+        "qty": 5,
+        "qty_free": 10
     },
     {
         "id": "laser_PSPENOPL3",
         "name": "PSPENOPL3 (лазер)",
-        "qty": 0
+        "qty": 0,
+        "qty_free": 10
     },
     {
         "id": "laser_PSPENOPL2",
         "name": "PSPENOPL2 (лазер)",
-        "qty": 0
+        "qty": 0,
+        "qty_free": 2
     },
     {
         "id": "laser_PSPENOPL1",
         "name": "PSPENOPL1 (лазер)",
-        "qty": 18
+        "qty": 0,
+        "qty_free": 0
     },
     {
         "id": "raw_carton",
         "name": "Картон 3мм (сырой)",
-        "qty": 794
+        "qty": 0,
+        "qty_free": 0
     },
     {
         "id": "laser_PSHANDLE",
         "name": "PSHANDLE (лазер)",
-        "qty": 114
-    },
-    {
-        "id": "raw_paperA4",
-        "name": "Бумага самоклеящаяся А4",
-        "qty": 4.218847493575595e-15
-    },
-    {
-        "id": "laser_sticker",
-        "name": "Наклейка \"ПВА\"",
-        "qty": 0
+        "qty": 0,
+        "qty_free": 0
     }
 ]
