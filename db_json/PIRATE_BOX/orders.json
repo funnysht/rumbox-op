@@ -1,10 +1,10 @@
 {
-    "ORD-6A6EACBF1E6DB": {
-        "order_id": "ORD-6A6EACBF1E6DB",
+    "ORD-6A6F247D8E19E": {
+        "order_id": "ORD-6A6F247D8E19E",
         "product_id": "fg_BOXPIRATSHIP",
         "product_name": "Упаковочная коробка (готовая)",
         "target_qty": 10,
-        "created_at": "2026-08-02 02:34:39",
+        "created_at": "2026-08-02 11:05:33",
         "tasks": {
             "TASK_FG_BOXPIRATSHIP_1": {
                 "task_id": "TASK_FG_BOXPIRATSHIP_1",
@@ -58,7 +58,7 @@
                 "output_item_id": "assembly_PSPENOPL1",
                 "output_item_name": "PSPENOPL1 (сборка)",
                 "qty_to_produce": 10,
-                "qty_produced": 0,
+                "qty_produced": 3,
                 "output_ratio": 1,
                 "depends_on": [
                     "TASK_LASER_PSPENOPL1_4"
@@ -100,11 +100,11 @@
                 "output_item_id": "raw_PSPENOPL",
                 "output_item_name": "Пенопласт 20 мм (сырой)",
                 "qty_to_produce": 30,
-                "qty_produced": 5,
+                "qty_produced": 30,
                 "output_ratio": 1,
                 "depends_on": [],
                 "inputs": [],
-                "status": "READY"
+                "status": "COMPLETED"
             },
             "TASK_ASSEMBLY_PSPENOPL2_1": {
                 "task_id": "TASK_ASSEMBLY_PSPENOPL2_1",
@@ -134,7 +134,7 @@
                 "output_item_id": "laser_PSPENOPL2",
                 "output_item_name": "PSPENOPL2 (лазер)",
                 "qty_to_produce": 10,
-                "qty_produced": 8,
+                "qty_produced": 10,
                 "output_ratio": 1,
                 "depends_on": [
                     "TASK_RAW_PSPENOPL_4"
@@ -146,7 +146,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "COMPLETED"
             },
             "TASK_ASSEMBLY_PSPENOPL3_1": {
                 "task_id": "TASK_ASSEMBLY_PSPENOPL3_1",
@@ -167,7 +167,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "READY"
             },
             "TASK_LASER_PSPENOPL3_4": {
                 "task_id": "TASK_LASER_PSPENOPL3_4",
@@ -176,7 +176,7 @@
                 "output_item_id": "laser_PSPENOPL3",
                 "output_item_name": "PSPENOPL3 (лазер)",
                 "qty_to_produce": 10,
-                "qty_produced": 0,
+                "qty_produced": 10,
                 "output_ratio": 1,
                 "depends_on": [
                     "TASK_RAW_PSPENOPL_4"
@@ -188,7 +188,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "COMPLETED"
             },
             "TASK_ASSEMBLY_PIRATSHIP_1": {
                 "task_id": "TASK_ASSEMBLY_PIRATSHIP_1",
@@ -264,7 +264,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "READY"
             },
             "TASK_RAW_CARTON_4": {
                 "task_id": "TASK_RAW_CARTON_4",
@@ -273,11 +273,11 @@
                 "output_item_id": "raw_carton",
                 "output_item_name": "Картон 3мм (сырой)",
                 "qty_to_produce": 10,
-                "qty_produced": 0,
+                "qty_produced": 10,
                 "output_ratio": 1,
                 "depends_on": [],
                 "inputs": [],
-                "status": "READY"
+                "status": "COMPLETED"
             }
         },
         "deadline": "2026-08-02"
