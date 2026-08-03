@@ -112,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 'workshop' => $route['workshop'],
                 'operation' => $route['operation'],
                 'output_ratio' => (float)$route['output_ratio'],
+                'execution_time' => (float)($route['execution_time'] ?? 0),
                 'input_items' => $cleanInputs
             ];
         }

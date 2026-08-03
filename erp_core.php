@@ -221,6 +221,7 @@ class ProductionCore {
             'workshop' => $workshop,
             'operation' => $operation,
             'output_ratio' => $outputRatio,
+            'execution_time' => 0,
             'input_items' => []
         ];
         json_update_locked($this->routingsFile, function(array &$routings) use ($productId, $newRouting) {
@@ -337,6 +338,7 @@ class ProductionCore {
             'qty_to_produce' => $neededQty,
             'qty_produced' => 0.0, // Инициализируем прогресс нулем, чтобы UI не ругался на отсутствие ключа
             'output_ratio' => $route['output_ratio'] ?? 1.0, // На будущее: сколько выходных единиц даёт 1 операция
+            'execution_time' => (float)($route['execution_time'] ?? 0),
             'depends_on' => [], // Сюда сложим ID задач, которые должны выполниться ДО этой
             'inputs' => []
         ];

@@ -19,5 +19,11 @@
         "qty": 210,
         "qty_free": 0,
         "manufacturer": "фыва"
+    },
+    {
+        "id": "R1",
+        "name": "Сырьё",
+        "qty": 0,
+        "qty_free": 0
     }
 ]

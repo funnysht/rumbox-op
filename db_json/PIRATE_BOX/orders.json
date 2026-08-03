@@ -1,10 +1,10 @@
 {
-    "ORD-6A6F247D8E19E": {
-        "order_id": "ORD-6A6F247D8E19E",
+    "ORD-6A710FF69E265": {
+        "order_id": "ORD-6A710FF69E265",
         "product_id": "fg_BOXPIRATSHIP",
         "product_name": "Упаковочная коробка (готовая)",
         "target_qty": 10,
-        "created_at": "2026-08-02 11:05:33",
+        "created_at": "2026-08-03 22:02:30",
         "tasks": {
             "TASK_FG_BOXPIRATSHIP_1": {
                 "task_id": "TASK_FG_BOXPIRATSHIP_1",
@@ -15,6 +15,7 @@
                 "qty_to_produce": 10,
                 "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 3,
                 "depends_on": [
                     "TASK_ASSEMBLY_PSPENOPL1_1",
                     "TASK_ASSEMBLY_PSPENOPL2_1",
@@ -58,8 +59,9 @@
                 "output_item_id": "assembly_PSPENOPL1",
                 "output_item_name": "PSPENOPL1 (сборка)",
                 "qty_to_produce": 10,
-                "qty_produced": 3,
+                "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 3,
                 "depends_on": [
                     "TASK_LASER_PSPENOPL1_4"
                 ],
@@ -70,7 +72,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "WAITING"
             },
             "TASK_LASER_PSPENOPL1_4": {
                 "task_id": "TASK_LASER_PSPENOPL1_4",
@@ -79,8 +81,9 @@
                 "output_item_id": "laser_PSPENOPL1",
                 "output_item_name": "PSPENOPL1 (лазер)",
                 "qty_to_produce": 10,
-                "qty_produced": 10,
+                "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 2,
                 "depends_on": [
                     "TASK_RAW_PSPENOPL_4"
                 ],
@@ -91,7 +94,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "COMPLETED"
+                "status": "WAITING"
             },
             "TASK_RAW_PSPENOPL_4": {
                 "task_id": "TASK_RAW_PSPENOPL_4",
@@ -100,11 +103,12 @@
                 "output_item_id": "raw_PSPENOPL",
                 "output_item_name": "Пенопласт 20 мм (сырой)",
                 "qty_to_produce": 30,
-                "qty_produced": 30,
+                "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 1,
                 "depends_on": [],
                 "inputs": [],
-                "status": "COMPLETED"
+                "status": "READY"
             },
             "TASK_ASSEMBLY_PSPENOPL2_1": {
                 "task_id": "TASK_ASSEMBLY_PSPENOPL2_1",
@@ -115,6 +119,7 @@
                 "qty_to_produce": 10,
                 "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 3,
                 "depends_on": [
                     "TASK_LASER_PSPENOPL2_4"
                 ],
@@ -125,7 +130,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "WAITING"
             },
             "TASK_LASER_PSPENOPL2_4": {
                 "task_id": "TASK_LASER_PSPENOPL2_4",
@@ -134,8 +139,9 @@
                 "output_item_id": "laser_PSPENOPL2",
                 "output_item_name": "PSPENOPL2 (лазер)",
                 "qty_to_produce": 10,
-                "qty_produced": 10,
+                "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 2,
                 "depends_on": [
                     "TASK_RAW_PSPENOPL_4"
                 ],
@@ -146,7 +152,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "COMPLETED"
+                "status": "WAITING"
             },
             "TASK_ASSEMBLY_PSPENOPL3_1": {
                 "task_id": "TASK_ASSEMBLY_PSPENOPL3_1",
@@ -157,6 +163,7 @@
                 "qty_to_produce": 10,
                 "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 3,
                 "depends_on": [
                     "TASK_LASER_PSPENOPL3_4"
                 ],
@@ -167,7 +174,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "WAITING"
             },
             "TASK_LASER_PSPENOPL3_4": {
                 "task_id": "TASK_LASER_PSPENOPL3_4",
@@ -176,8 +183,9 @@
                 "output_item_id": "laser_PSPENOPL3",
                 "output_item_name": "PSPENOPL3 (лазер)",
                 "qty_to_produce": 10,
-                "qty_produced": 10,
+                "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 2,
                 "depends_on": [
                     "TASK_RAW_PSPENOPL_4"
                 ],
@@ -188,7 +196,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "COMPLETED"
+                "status": "WAITING"
             },
             "TASK_ASSEMBLY_PIRATSHIP_1": {
                 "task_id": "TASK_ASSEMBLY_PIRATSHIP_1",
@@ -199,6 +207,7 @@
                 "qty_to_produce": 10,
                 "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 3,
                 "depends_on": [
                     "TASK_RAW_PIRATSHIP_1"
                 ],
@@ -220,6 +229,7 @@
                 "qty_to_produce": 10,
                 "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 1,
                 "depends_on": [],
                 "inputs": [],
                 "status": "READY"
@@ -233,6 +243,7 @@
                 "qty_to_produce": 10,
                 "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 3,
                 "depends_on": [
                     "TASK_LASER_PSHANDLE_4"
                 ],
@@ -254,6 +265,7 @@
                 "qty_to_produce": 10,
                 "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 2,
                 "depends_on": [
                     "TASK_RAW_CARTON_4"
                 ],
@@ -264,7 +276,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "READY"
+                "status": "WAITING"
             },
             "TASK_RAW_CARTON_4": {
                 "task_id": "TASK_RAW_CARTON_4",
@@ -273,13 +285,14 @@
                 "output_item_id": "raw_carton",
                 "output_item_name": "Картон 3мм (сырой)",
                 "qty_to_produce": 10,
-                "qty_produced": 10,
+                "qty_produced": 0,
                 "output_ratio": 1,
+                "execution_time": 1,
                 "depends_on": [],
                 "inputs": [],
-                "status": "COMPLETED"
+                "status": "READY"
             }
         },
-        "deadline": "2026-08-02"
+        "deadline": "2026-08-03"
     }
 }

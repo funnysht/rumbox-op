@@ -400,10 +400,12 @@ if (is_dir($dbJsonDir)) {
                 node.style.background = backgroundStyle;
                 node.style.borderColor = borderStyle;
 
+                const execTime = parseFloat(task.execution_time) || 0;
                 node.innerHTML = `
                     <div class="m-node-title">${itemId}</div>
                     <div class="m-node-name">${task.output_item_name}</div>
                     <div class="m-node-progress-text">${produced} / ${total} шт. (${pct}%)</div>
+                    <div class="m-node-progress-text" style="color:#fbbf24; margin-top: 2px;">⏱ ${execTime} мин</div>
                 `;
 
                 node.addEventListener('click', (e) => {
@@ -539,6 +541,11 @@ if (is_dir($dbJsonDir)) {
             <div class="info-group">
                 <div class="info-label">Выполняемая операция</div>
                 <div class="info-value" style="color: #4caf50;">${task.operation}</div>
+            </div>
+
+            <div class="info-group">
+                <div class="info-label">Норма времени</div>
+                <div class="info-value" style="color: #fbbf24;">⏱ ${(parseFloat(task.execution_time) || 0)} мин</div>
             </div>
 
             <div class="info-group">

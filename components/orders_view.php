@@ -463,6 +463,7 @@ function renderOrderCardJS(order, workshopsMap) {
         let workshopDisplayName = workshopsMap[task.workshop] ? workshopsMap[task.workshop] : 'Цех ' + task.workshop;
         let itemName = task.output_item_name ? task.output_item_name : (task.output_item_id ? task.output_item_id : 'Неизвестная деталь');
         let qtyProduced = task.qty_produced ?? 0;
+        let execTime = parseFloat(task.execution_time) || 0;
 
         let quickAction = '';
         if (task.status === 'READY') {
@@ -494,6 +495,7 @@ function renderOrderCardJS(order, workshopsMap) {
                     </div>
                     <div style="font-weight: bold; font-size: 15px; color: #f3f4f6; border-bottom: 1px dashed #3f3f46; padding-bottom: 6px; margin-bottom: 8px;">🛠️ ${escapeHtml(itemName)}</div>
                     <div style="font-size: 13px; color: #cbd5e1;"><strong>Операция:</strong> ${escapeHtml(task.operation)}</div>
+                    <div style="font-size: 12px; color: #fbbf24; margin-top: 4px;"><strong>⏱ Норма:</strong> ${execTime} мин</div>
                 </div>
                 <div class="task-progress-block" style="margin-top: 15px; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05);">
                     <div style="font-size: 12px; color: #cbd5e1; display: flex; justify-content: space-between; margin-bottom: 5px;">
