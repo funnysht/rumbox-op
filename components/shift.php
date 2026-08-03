@@ -52,6 +52,7 @@ if (is_dir($dbJsonDir)) {
                         // Фильтруем: только наш цех И только невыполненные задачи
                         if ((int)($task['workshop'] ?? 0) === $user_ws && $task['status'] !== 'COMPLETED') {
                             $productLabel = $order['product_name'] ?? $order['product_id'];
+                            $warehouseStock = (float)$findWorkshopFreeQty($task['output_item_id'] ?? '');
 
                             $my_active_tasks[] = array_merge($task, [
                                 'order_id' => $orderId,
@@ -63,7 +64,8 @@ if (is_dir($dbJsonDir)) {
                                 // Свободный остаток этой же детали на складе цеха (qty_free) —
                                 // с прошлых партий, где output_ratio > 1 дал больше, чем нужно
                                 // было заказу, или сдали больше нормы
-                                'warehouse_stock' => $findWorkshopFreeQty($task['output_item_id'] ?? '')
+                                'warehouse_stock' => $warehouseStock,
+                                'can_pickup_from_warehouse' => $warehouseStock > 0.0001
                             ]);
 
                             // Собираем статистику для фильтра
@@ -419,7 +421,8 @@ $my_active_tasks = array_reverse($my_active_tasks);
                             <div style="font-size: 0.8rem; color: #a1a1aa; background: #202026; padding: 6px; border-radius: 4px; text-align: center;">
                                 Сделано: <strong style="color:#fff;" id="produced-text-<?php echo htmlspecialchars($task['task_id']); ?>"><?php echo $produced; ?></strong> из <strong><?php echo $total; ?></strong> | Осталось: <strong style="color:#4ade80;" id="remains-text-<?php echo htmlspecialchars($task['task_id']); ?>"><?php echo $remains; ?></strong>
                                 <?php $warehouseStock = round((float)($task['warehouse_stock'] ?? 0), 4); ?>
-                                <?php if ($warehouseStock > 0.0001): ?>
+                                <?php $canPickupFromWarehouse = $warehouseStock > 0.0001; ?>
+                                <?php if ($canPickupFromWarehouse): ?>
                                     | На складе: <strong style="color:#38bdf8;" id="warehouse-stock-text-<?php echo htmlspecialchars($task['task_id']); ?>"><?php echo $warehouseStock; ?></strong>
                                 <?php endif; ?>
                             </div>
@@ -718,6 +721,9 @@ function renderTaskCardJS(task) {
     const btnDisabledStyle = isReady ? '' : 'opacity: 0.5; cursor: not-allowed;';
     const submittableDisplay = Math.round(submittable * 10000) / 10000;
     const warehouseStock = (task.warehouse_stock !== undefined && task.warehouse_stock !== null) ? Math.round(parseFloat(task.warehouse_stock) * 10000) / 10000 : 0;
+    const canPickupFromWarehouse = (task.can_pickup_from_warehouse !== undefined && task.can_pickup_from_warehouse !== null)
+        ? Boolean(task.can_pickup_from_warehouse)
+        : warehouseStock > 0.0001;
 
     return `
         <div class="task-order-card" id="task-card-${task.task_id}" data-order-id="${task.order_id}">
@@ -752,7 +758,7 @@ function renderTaskCardJS(task) {
                     </div>
                     <button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="${btnDisabledStyle}" ${disabledAttr} ${isReady ? '' : 'title="Задача ещё не готова к сдаче"'}>🔨 Сдать</button>
                 </form>
-                ${warehouseStock > 0.0001 ? `
+                ${canPickupFromWarehouse ? `
                 <div class="pickup-warehouse-block">
                     <div class="input-qty-wrapper">
                         <span>Забрать со склада (доступно: ${warehouseStock})</span>
@@ -817,6 +823,7 @@ function pickupFromWarehouse(btn) {
             try {
                 let cachedTask = JSON.parse(__tasksSnapshot[taskId]);
                 cachedTask.warehouse_stock = Math.max(0, (cachedTask.warehouse_stock || 0) - qty);
+                cachedTask.can_pickup_from_warehouse = (cachedTask.warehouse_stock || 0) > 0.0001;
                 __tasksSnapshot[taskId] = JSON.stringify(cachedTask);
             } catch(e) {
                 delete __tasksSnapshot[taskId];
@@ -864,7 +871,14 @@ function pollMyTasks() {
                     if (cachedTask.warehouse_stock !== undefined) {
                         task.warehouse_stock = cachedTask.warehouse_stock;
                     }
+                    if (cachedTask.can_pickup_from_warehouse !== undefined) {
+                        task.can_pickup_from_warehouse = cachedTask.can_pickup_from_warehouse;
+                    }
                 } catch(e) {}
+            }
+
+            if (task.can_pickup_from_warehouse === undefined && task.warehouse_stock !== undefined) {
+                task.can_pickup_from_warehouse = parseFloat(task.warehouse_stock) > 0.0001;
             }
 
             if (!availableOrders[task.order_id]) {

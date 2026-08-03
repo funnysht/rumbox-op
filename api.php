@@ -271,6 +271,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                         $tasks = $order['tasks'] ?? [];
                         foreach ($tasks as $taskId => $task) {
                             if ((int)($task['workshop'] ?? 0) === $userWs && $task['status'] !== 'COMPLETED') {
+                                $warehouseStock = (float)$findWorkshopFreeQty($task['output_item_id'] ?? '');
                                 $myTasks[] = array_merge($task, [
                                     'order_id' => $orderId,
                                     'folder' => $dir,
@@ -282,7 +283,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                                     // Свободный остаток этой же детали на складе цеха (qty_free) —
                                     // с прошлых партий, где output_ratio > 1 дал больше, чем нужно
                                     // было заказу, или сдали больше нормы
-                                    'warehouse_stock' => $findWorkshopFreeQty($task['output_item_id'] ?? '')
+                                    'warehouse_stock' => $warehouseStock,
+                                    'can_pickup_from_warehouse' => $warehouseStock > 0.0001
                                 ]);
                             }
                         }
