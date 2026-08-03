@@ -1,0 +1,13 @@
+[
+    {
+        "id": "reception_6a7102bc4ee9e1.26240388",
+        "time": "2026-08-03 21:06:04",
+        "user": "Наташа",
+        "workshop": 4,
+        "item": "Картон 3мм (сырой)",
+        "item_id": "raw_carton",
+        "qty": 99,
+        "manufacturer": "sazdf",
+        "type": "приёмка"
+    }
+]
