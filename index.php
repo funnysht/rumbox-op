@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['action'] === 'save_structure') {
     header('Content-Type: application/json');
     
-    $storageDir = __DIR__ . '/db_json';
+    $storageDir = dirname(getWritableStoragePath(__DIR__ . '/db_json/.placeholder'));
     $targetFolder = isset($_GET['folder']) ? trim($_GET['folder']) : '';
     
     if (empty($targetFolder)) {
@@ -70,7 +70,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
 
     try {
         if (!is_dir($currentProjectDir)) {
-            mkdir($currentProjectDir, 0777, true);
+            if (!@mkdir($currentProjectDir, 0777, true) && !is_dir($currentProjectDir)) {
+                throw new Exception('Не удалось создать папку для структуры. Проверьте права доступа к каталогу db_json.');
+            }
         }
 
         // 1. Сохраняем номенклатуру (items.json) в подпапку
@@ -210,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'get_structure') {
     header('Content-Type: application/json');
     
-    $storageDir = __DIR__ . '/db_json';
+    $storageDir = dirname(getWritableStoragePath(__DIR__ . '/db_json/.placeholder'));
     $targetFolder = isset($_GET['folder']) ? trim($_GET['folder']) : '';
     
     // Защита от выхода за пределы папки (Directory Traversal)

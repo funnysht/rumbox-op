@@ -1,0 +1,33 @@
+{
+    "node_1": {
+        "product_id": "node_1",
+        "workshop": "3",
+        "operation": "Операция",
+        "output_ratio": 1,
+        "input_items": []
+    },
+    "node_2": {
+        "product_id": "node_2",
+        "workshop": "1",
+        "operation": "Операция",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "node_1",
+                "qty_per_unit": 1
+            }
+        ]
+    },
+    "node_3": {
+        "product_id": "node_3",
+        "workshop": "1",
+        "operation": "Операция",
+        "output_ratio": 1,
+        "input_items": [
+            {
+                "item_id": "node_2",
+                "qty_per_unit": 1
+            }
+        ]
+    }
+}

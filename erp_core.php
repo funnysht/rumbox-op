@@ -24,14 +24,41 @@
 //                            устаревшие данные. Это и есть настоящая защита
 //                            от гонок и потерянных перезаписей.
 
+function getWritableStoragePath(string $file): string {
+    if ($file === '') {
+        return $file;
+    }
+
+    if (file_exists($file)) {
+        return $file;
+    }
+
+    $projectRoot = __DIR__;
+    $relativePath = ltrim(substr($file, strlen($projectRoot) + 1), '/');
+    $fallbackPath = '/tmp/rumbox-op-data/' . $relativePath;
+
+    $dir = dirname($file);
+    if (is_dir($dir) && is_writable($dir)) {
+        return $file;
+    }
+
+    $fallbackDir = dirname($fallbackPath);
+    if (!is_dir($fallbackDir) && !@mkdir($fallbackDir, 0777, true) && !is_dir($fallbackDir)) {
+        return $file;
+    }
+
+    return $fallbackPath;
+}
+
 /**
  * Безопасное чтение JSON-файла под разделяемой блокировкой.
  */
 function json_read_locked(string $file, $default = []) {
-    if (!file_exists($file)) {
+    $resolvedFile = getWritableStoragePath($file);
+    if (!file_exists($resolvedFile)) {
         return $default;
     }
-    $fp = @fopen($file, 'r');
+    $fp = @fopen($resolvedFile, 'r');
     if ($fp === false) {
         return $default;
     }
@@ -67,38 +94,42 @@ function json_read_locked(string $file, $default = []) {
  * @throws Exception при ошибке блокировки, повреждённом JSON или ошибке внутри $mutator
  */
 function json_update_locked(string $file, callable $mutator) {
-    $dir = dirname($file);
-    if (!is_dir($dir)) {
-        mkdir($dir, 0777, true);
+    $resolvedFile = getWritableStoragePath($file);
+    $dir = dirname($resolvedFile);
+    if (!is_dir($dir) && !@mkdir($dir, 0777, true) && !is_dir($dir)) {
+        throw new Exception("Не удалось создать директорию для файла: " . basename($dir));
     }
-    if (!file_exists($file)) {
+    if (!file_exists($resolvedFile)) {
         // Атомарное создание "если не существует" — исключает гонку при самом первом обращении
-        $createFp = @fopen($file, 'x');
+        $createFp = @fopen($resolvedFile, 'x');
         if ($createFp !== false) {
-            fwrite($createFp, json_encode([]));
-            fclose($createFp);
+            $createResult = @fwrite($createFp, json_encode([], JSON_UNESCAPED_UNICODE));
+            @fclose($createFp);
+            if ($createResult === false) {
+                throw new Exception("Не удалось создать файл: " . basename($resolvedFile));
+            }
         }
         // Если fopen('x') не удался — файл уже создан параллельным запросом, это ожидаемо
     }
 
-    $fp = fopen($file, 'c+');
+    $fp = @fopen($resolvedFile, 'c+');
     if ($fp === false) {
-        throw new Exception("Не удалось открыть файл для блокировки: " . basename($file));
+        throw new Exception("Не удалось открыть файл для блокировки: " . basename($resolvedFile));
     }
-    if (!flock($fp, LOCK_EX)) {
-        fclose($fp);
+    if (!@flock($fp, LOCK_EX)) {
+        @fclose($fp);
         throw new Exception("Не удалось получить эксклюзивную блокировку файла: " . basename($file));
     }
 
     try {
-        $raw = stream_get_contents($fp);
-        $trimmed = trim($raw);
+        $raw = @stream_get_contents($fp);
+        $trimmed = trim((string)$raw);
         if ($trimmed === '') {
             $current = [];
         } else {
             $current = json_decode($raw, true);
             if ($current === null && $trimmed !== 'null') {
-                throw new Exception("Файл повреждён (невалидный JSON): " . basename($file));
+                throw new Exception("Файл повреждён (невалидный JSON): " . basename($resolvedFile));
             }
             if ($current === null) {
                 $current = [];
@@ -108,16 +139,15 @@ function json_update_locked(string $file, callable $mutator) {
         $result = $mutator($current);
         $newData = ($result !== null) ? $result : $current;
 
-        ftruncate($fp, 0);
-        rewind($fp);
-        fwrite($fp, json_encode($newData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-        fflush($fp);
+        if (@ftruncate($fp, 0) === false || @rewind($fp) === false || @fwrite($fp, json_encode($newData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) === false || @fflush($fp) === false) {
+            throw new Exception("Не удалось записать файл: " . basename($resolvedFile));
+        }
 
         return $newData;
     } finally {
         // Блокировка снимается ВСЕГДА — и при успехе, и при исключении внутри $mutator
-        flock($fp, LOCK_UN);
-        fclose($fp);
+        @flock($fp, LOCK_UN);
+        @fclose($fp);
     }
 }
 
