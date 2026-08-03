@@ -3,7 +3,7 @@
         "id": "raw_PSPENOPL",
         "name": "Пенопласт 20 мм (сырой)",
         "qty": 115,
-        "qty_free": 0
+        "qty_free": 64
     },
     {
         "id": "laser_PSPENOPL3",
@@ -26,7 +26,7 @@
     {
         "id": "raw_carton",
         "name": "Картон 3мм (сырой)",
-        "qty": 10,
+        "qty": 20,
         "qty_free": 0
     },
     {

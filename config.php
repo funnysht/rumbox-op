@@ -159,6 +159,7 @@ function update_json_locked(string $filename, callable $mutator): array {
 // 2. Пути к файлам данных
 define('STOCKS_FILE', __DIR__ . '/data/stocks.json');
 define('HISTORY_FILE', __DIR__ . '/data/history.json');
+define('RECEPTION_LOG_FILE', __DIR__ . '/data/reception_log.json');
 define('USERS_FILE', '/var/www/data/users.json');
 define('WORKSHOPS_FILE', __DIR__ . '/data/workshops.json'); // Добавили путь к списку цехов
 define('DEFECTS_FILE', __DIR__ . '/data/defects.json'); // Журнал брака (учёт брака по операциям)

@@ -366,6 +366,9 @@ if (!isset($_SESSION['user'])): ?>
             <section id="admin" class="tab-content" style="display: none;">
                 <?php include 'components/admin.php'; ?>
             </section>
+            <section id="acquisition" class="tab-content" style="display: none;">
+                <?php include 'components/acquisition.php'; ?>
+            </section>
             <!-- ТУТ ПОДКЛЮЧАЕТСЯ НАШ ОБНОВЛЕННЫЙ КОМПОНЕНТ КОНСТРУКТОРА -->
             <section id="constructor" class="tab-content" style="display: none;">
                 <?php include 'components/constructor.php'; ?>
@@ -391,6 +394,7 @@ if (!isset($_SESSION['user'])): ?>
                         <button class="up-menu-btn" onclick="openTab(event, 'history-tab')">📜 Логи</button>
                         <button class="up-menu-btn" onclick="openTab(event, 'orders-tab')">📋 Заказы</button>
                         <button class="up-menu-btn" onclick="openTab(event, 'admin')">🗄️ База</button>
+                        <button class="up-menu-btn" onclick="openTab(event, 'acquisition')">📥 Приёмка</button>
                     </div>
                 </div>
     

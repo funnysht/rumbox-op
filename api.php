@@ -233,6 +233,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             exit;
         }
 
+        if ($action === 'get_reception_logs') {
+            $logs = json_read_locked(RECEPTION_LOG_FILE, []);
+            echo json_encode(['success' => true, 'logs' => array_values($logs)]);
+            exit;
+        }
+
+        if ($action === 'update_reception_log') {
+            $entryId = trim((string)($data['entry_id'] ?? ''));
+            if ($entryId === '') {
+                throw new Exception('Не указан идентификатор записи.');
+            }
+            $updatedEntry = null;
+            json_update_locked(RECEPTION_LOG_FILE, function(array &$logs) use ($entryId, $data, &$updatedEntry) {
+                foreach ($logs as &$log) {
+                    if (($log['id'] ?? '') === $entryId) {
+                        if (isset($data['item'])) {
+                            $log['item'] = trim((string)$data['item']);
+                        }
+                        if (isset($data['item_id'])) {
+                            $log['item_id'] = trim((string)$data['item_id']);
+                        }
+                        if (isset($data['manufacturer'])) {
+                            $log['manufacturer'] = trim((string)$data['manufacturer']);
+                        }
+                        if (isset($data['qty'])) {
+                            $log['qty'] = (float)$data['qty'];
+                        }
+                        if (isset($data['user'])) {
+                            $log['user'] = trim((string)$data['user']);
+                        }
+                        if (isset($data['time'])) {
+                            $log['time'] = trim((string)$data['time']);
+                        }
+                        $updatedEntry = $log;
+                        break;
+                    }
+                }
+                return $logs;
+            });
+            echo json_encode(['success' => true, 'entry' => $updatedEntry]);
+            exit;
+        }
+
+        if ($action === 'delete_reception_log') {
+            $entryId = trim((string)($data['entry_id'] ?? ''));
+            if ($entryId === '') {
+                throw new Exception('Не указан идентификатор записи.');
+            }
+            $deleted = false;
+            json_update_locked(RECEPTION_LOG_FILE, function(array &$logs) use ($entryId, &$deleted) {
+                foreach ($logs as $index => $log) {
+                    if (($log['id'] ?? '') === $entryId) {
+                        array_splice($logs, $index, 1);
+                        $deleted = true;
+                        break;
+                    }
+                }
+                return $logs;
+            });
+            if (!$deleted) {
+                throw new Exception('Запись не найдена.');
+            }
+            echo json_encode(['success' => true]);
+            exit;
+        }
+
         // ЖИВОЕ ОБНОВЛЕНИЕ: список активных задач текущего пользователя (для вкладки "Смена"),
         // тот же алгоритм, что и в components/shift.php при первой отрисовке, но в виде JSON.
         if ($action === 'get_my_tasks') {
@@ -447,6 +513,92 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             });
 
             echo json_encode(['success' => true, 'items' => $items]);
+            exit;
+        }
+
+        // Приёмка материала на склад приёмки: создаёт новую позицию или увеличивает существующую.
+        if ($action === 'receive_raw_item') {
+            if (empty($data['name']) || !isset($data['qty'])) {
+                throw new Exception("Не указаны обязательные параметры приёмки.");
+            }
+            $name = trim((string)$data['name']);
+            $itemIdInput = isset($data['item_id']) ? trim((string)$data['item_id']) : '';
+            $qty = (float)$data['qty'];
+            $manufacturer = isset($data['manufacturer']) ? trim((string)$data['manufacturer']) : '';
+            if ($qty <= 0) {
+                throw new Exception("Количество должно быть больше нуля.");
+            }
+
+            $workshopsMap = ProductionCore::loadWorkshopsRegistryStatic();
+            $rawDb = $workshopsMap[ProductionCore::RAW_WAREHOUSE_ID]['db'] ?? null;
+            if ($rawDb === null) {
+                throw new Exception("Склад приёмки не настроен.");
+            }
+
+            $rawFile = __DIR__ . '/' . ltrim($rawDb, '/');
+            $newItemId = null;
+            $newQty = null;
+
+            // Атомарно обновляем файл склада приёмки
+            $updated = update_json_locked($rawFile, function(array &$stock) use ($name, $itemIdInput, $qty, $manufacturer, &$newItemId, &$newQty) {
+                // Поиск по идентификатору или по имени (регистронезависимо)
+                $foundIndex = null;
+                foreach ($stock as $i => $node) {
+                    $nodeId = (string)($node['id'] ?? '');
+                    $nodeName = (string)($node['name'] ?? '');
+                    $matchById = $itemIdInput !== '' && mb_strtolower($nodeId) === mb_strtolower($itemIdInput);
+                    $matchByName = mb_strtolower($nodeName) === mb_strtolower($name) || mb_strtolower($nodeId) === mb_strtolower($name);
+                    if ($matchById || $matchByName) {
+                        $foundIndex = $i;
+                        break;
+                    }
+                }
+
+                if ($foundIndex !== null) {
+                    $stock[$foundIndex]['qty'] = (float)($stock[$foundIndex]['qty'] ?? 0) + $qty;
+                    $stock[$foundIndex]['name'] = $name;
+                    $newItemId = $stock[$foundIndex]['id'];
+                    $newQty = $stock[$foundIndex]['qty'];
+                    return $stock;
+                }
+
+                // Создаём новый уникальный ID на основе переданного ID или названия
+                $candidate = $itemIdInput !== '' ? $itemIdInput : 'raw_' . preg_replace('/[^a-z0-9_]/', '_', mb_strtolower($name));
+                $base = $candidate;
+                $suffix = 1;
+                $exists = function($id) use (&$stock) {
+                    foreach ($stock as $n) { if (($n['id'] ?? '') === $id) return true; } return false;
+                };
+                while ($exists($candidate)) {
+                    $candidate = $base . '_' . $suffix; $suffix++;
+                }
+
+                $entry = ['id' => $candidate, 'name' => $name, 'qty' => $qty, 'qty_free' => 0];
+                $stock[] = $entry;
+                $newItemId = $candidate;
+                $newQty = $qty;
+                return $stock;
+            });
+
+            // Добавляем отдельную запись в журнал приёмки
+            $receptionEntry = null;
+            update_json_locked(RECEPTION_LOG_FILE, function(array &$logs) use ($name, $itemIdInput, $newItemId, $qty, $manufacturer, &$receptionEntry) {
+                $receptionEntry = [
+                    'id' => uniqid('reception_', true),
+                    'time' => date('Y-m-d H:i:s'),
+                    'user' => $_SESSION['user']['name'] ?? 'Система',
+                    'workshop' => $_SESSION['user']['current_workshop'] ?? 0,
+                    'item' => $name,
+                    'item_id' => $newItemId,
+                    'qty' => $qty,
+                    'manufacturer' => $manufacturer,
+                    'type' => 'приёмка'
+                ];
+                $logs[] = $receptionEntry;
+                return $logs;
+            });
+
+            echo json_encode(['success' => true, 'item_id' => $newItemId, 'qty' => $newQty, 'log' => $receptionEntry]);
             exit;
         }
 

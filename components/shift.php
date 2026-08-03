@@ -441,7 +441,6 @@ $my_active_tasks = array_reverse($my_active_tasks);
     							<div class="input-qty-wrapper">
         							<span>Сдаю годных (остаток: <?php echo $submittableDisplay; ?>)</span>
         							<input type="number" class="qty-input" min="0" step="any" value="<?php echo $submittableDisplay; ?>" required style="font-size: 1.2rem; padding: 14px;" <?php echo $isReady ? '' : 'disabled'; ?>>
-        							<small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Можно ввести больше, если материал физически неделим — остаток уйдёт на склад цеха.</small>
     							</div>
     							<button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="<?php echo $isReady ? '' : 'opacity: 0.5; cursor: not-allowed;'; ?>" <?php echo $isReady ? '' : 'disabled title="Задача ещё не готова к сдаче"'; ?>>🔨 Сдать</button>
 							</form>
@@ -754,7 +753,6 @@ function renderTaskCardJS(task) {
                     <div class="input-qty-wrapper">
                         <span>Сдаю годных (остаток: ${submittableDisplay})</span>
                         <input type="number" class="qty-input" min="0" step="any" value="${submittableDisplay}" required style="font-size: 1.2rem; padding: 14px;" ${disabledAttr}>
-                        <small style="color: #71717a; font-size: 0.7rem; display: block; margin-top: 4px;">Можно ввести больше, если материал физически неделим — остаток уйдёт на склад цеха.</small>
                     </div>
                     <button type="submit" class="btn btn-success btn-mobile-submit submit-btn" style="${btnDisabledStyle}" ${disabledAttr} ${isReady ? '' : 'title="Задача ещё не готова к сдаче"'}>🔨 Сдать</button>
                 </form>

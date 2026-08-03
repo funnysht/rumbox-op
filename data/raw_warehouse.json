@@ -2,19 +2,22 @@
     {
         "id": "raw_PSPENOPL",
         "name": "Пенопласт 20 мм (сырой)",
-        "qty": 64,
-        "qty_free": 0
+        "qty": 102,
+        "qty_free": 0,
+        "manufacturer": "лоывриал"
     },
     {
         "id": "raw_carton",
         "name": "Картон 3мм (сырой)",
-        "qty": 67,
-        "qty_free": 0
+        "qty": 358,
+        "qty_free": 0,
+        "manufacturer": "asd"
     },
     {
         "id": "raw_PIRATSHIP",
         "name": "Коробка Пиратский Корабль",
-        "qty": 88,
-        "qty_free": 0
+        "qty": 210,
+        "qty_free": 0,
+        "manufacturer": "фыва"
     }
 ]
