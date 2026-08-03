@@ -1333,5 +1333,149 @@
         "item": "Картон 3мм (сырой)",
         "qty": 10,
         "type": "production"
+    },
+    {
+        "time": "2026-08-02 10:33:28",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 10:33:37",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6EACBF1E6DB",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 2,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 10:33:41",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6EACBF1E6DB",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 10:40:21",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6EACBF1E6DB",
+        "item": "PSPENOPL3 (сборка)",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-08-02 10:41:02",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "ORD-6A6EACBF1E6DB",
+        "item": "PSPENOPL1 (сборка)",
+        "qty": 5,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 10:41:08",
+        "user": "Наташа",
+        "workshop": "1",
+        "order_id": "ORD-6A6EACBF1E6DB",
+        "item": "PSPENOPL1 (сборка)",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-08-02 11:05:48",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6F247D8E19E",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 30,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 11:07:37",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 11:08:08",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6F247D8E19E",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 11:09:57",
+        "user": "Наташа",
+        "workshop": 1,
+        "order_id": "ORD-6A6F247D8E19E",
+        "item": "PSPENOPL1 (сборка)",
+        "qty": 3,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 11:37:34",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-02 11:37:43",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6F247D8E19E",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 5,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-02 11:37:46",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A6F247D8E19E",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 5,
+        "type": "production"
+    },
+    {
+        "time": "2026-08-03 17:51:09",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL1 (лазер)",
+        "qty": 20,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-03 17:51:25",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 10,
+        "type": "manual"
+    },
+    {
+        "time": "2026-08-03 17:51:33",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A6F247D8E19E",
+        "item": "PSPENOPL2 (лазер)",
+        "qty": 10,
+        "type": "warehouse_pickup"
     }
 ]

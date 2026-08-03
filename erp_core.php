@@ -977,6 +977,28 @@ class ProductionCore {
         self::adjustWarehouseQtyStatic($toRelativeDbPath, $itemId, $qty, $itemName, 'qty_free');
     }
 
+    public static function transferRawItemToWorkshopStock(string $rawWarehouseDbPath, string $workshopDbPath, string $itemId, float $qty, string $itemName = ''): void {
+        if ($qty <= 0.0001) {
+            return;
+        }
+
+        $absRawPath = __DIR__ . '/' . ltrim($rawWarehouseDbPath, '/');
+        $availableQty = 0.0;
+        $rawStock = json_read_locked($absRawPath, []);
+        foreach ($rawStock as $node) {
+            if (($node['id'] ?? null) === $itemId) {
+                $availableQty = (float)($node['qty'] ?? 0);
+                break;
+            }
+        }
+
+        if ($availableQty < $qty - 0.0001) {
+            throw new Exception("Недостаточно остатков на складе приёмки для перемещения.");
+        }
+
+        self::moveToFreeStockQty($rawWarehouseDbPath, $workshopDbPath, $itemId, $qty, $itemName);
+    }
+
     /**
      * ==========================================
      * СВОБОДНОЕ ПРОИЗВОДСТВО (вне заказа) — "Смена", режим 2

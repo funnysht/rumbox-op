@@ -293,6 +293,58 @@ $my_active_tasks = array_reverse($my_active_tasks);
         margin-bottom: 4px;
         font-weight: bold;
     }
+
+    .custom-autocomplete-wrapper {
+        position: relative;
+        width: 100%;
+    }
+    .custom-autocomplete-dropdown {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: calc(100% + 6px);
+        z-index: 1200;
+        background: #1c1c1f;
+        border: 1px solid #3f3f46;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 10px 24px rgba(0,0,0,0.35);
+        display: none;
+        max-height: 220px;
+        overflow-y: auto;
+    }
+    .custom-autocomplete-option {
+        width: 100%;
+        padding: 10px 12px;
+        text-align: left;
+        background: #1c1c1f;
+        color: #fff;
+        border: none;
+        border-bottom: 1px solid #2a2a35;
+        font-size: 0.92rem;
+        line-height: 1.3;
+    }
+    .custom-autocomplete-option:last-child {
+        border-bottom: none;
+    }
+    .custom-autocomplete-option:active,
+    .custom-autocomplete-option:hover {
+        background: #2a3f52;
+    }
+    .custom-autocomplete-option-title {
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .custom-autocomplete-option-subtitle {
+        font-size: 0.75rem;
+        color: #9e9eb0;
+        margin-top: 2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
 </style>
 
 
@@ -438,20 +490,50 @@ $my_active_tasks = array_reverse($my_active_tasks);
         </p>
 
         <div class="mobile-form-group">
-            <label>Деталь:</label>
-            <select id="freeform-item-select" class="mobile-select" onchange="onFreeformItemSelected(this.value)">
-                <option value="" selected>-- Выберите деталь --</option>
+            <label>Режим:</label>
+            <select id="freeform-mode-select" class="mobile-select" onchange="onFreeformModeChanged(this.value)">
+                <option value="produce" selected>Произвести</option>
+                <option value="transfer">Перемещение</option>
             </select>
         </div>
 
-        <div id="freeform-item-info" style="display: none; background: #101014; border: 1px solid #2a2a35; border-radius: 8px; padding: 12px; margin-bottom: 14px; font-size: 0.85rem; line-height: 1.5;"></div>
+        <div id="freeform-produce-block">
+            <div class="mobile-form-group">
+                <label>Деталь:</label>
+                <div class="custom-autocomplete-wrapper">
+                    <input id="freeform-item-input" class="mobile-select" autocomplete="off" placeholder="Введите или выберите деталь" oninput="onFreeformItemSelected(this.value)" onfocus="onFreeformInputFocus()" style="width: 100%; box-sizing: border-box;">
+                    <div id="freeform-item-dropdown" class="custom-autocomplete-dropdown"></div>
+                </div>
+            </div>
 
-        <div class="mobile-form-group">
-            <label>Количество к производству:</label>
-            <input type="number" id="freeform-qty-input" min="0.01" step="any" value="1" required style="width: 100%; padding: 10px;" disabled>
+            <div id="freeform-item-info" style="display: none; background: #101014; border: 1px solid #2a2a35; border-radius: 8px; padding: 12px; margin-bottom: 14px; font-size: 0.85rem; line-height: 1.5;"></div>
+
+            <div class="mobile-form-group">
+                <label>Количество к производству:</label>
+                <input type="number" id="freeform-qty-input" min="0.01" step="any" value="1" required style="width: 100%; padding: 10px;" disabled>
+            </div>
+
+            <button type="button" id="freeform-produce-btn" class="btn btn-success" style="width: 100%; padding: 12px; font-weight: bold;" onclick="submitFreeformProduce()" disabled>🔨 Произвести</button>
         </div>
 
-        <button type="button" id="freeform-produce-btn" class="btn btn-success" style="width: 100%; padding: 12px; font-weight: bold;" onclick="submitFreeformProduce()" disabled>🔨 Произвести</button>
+        <div id="freeform-transfer-block" style="display: none;">
+            <div class="mobile-form-group">
+                <label>Элемент со склада приёмки:</label>
+                <div class="custom-autocomplete-wrapper">
+                    <input id="freeform-transfer-item-input" class="mobile-select" autocomplete="off" placeholder="Введите или выберите элемент" oninput="onTransferItemSelected(this.value)" onfocus="onTransferInputFocus()" style="width: 100%; box-sizing: border-box;">
+                    <div id="freeform-transfer-item-dropdown" class="custom-autocomplete-dropdown"></div>
+                </div>
+            </div>
+
+            <div id="freeform-transfer-info" style="display: none; background: #101014; border: 1px solid #2a2a35; border-radius: 8px; padding: 12px; margin-bottom: 14px; font-size: 0.85rem; line-height: 1.5;"></div>
+
+            <div class="mobile-form-group">
+                <label>Количество к перемещению:</label>
+                <input type="number" id="freeform-transfer-qty-input" min="0.01" step="any" value="1" required style="width: 100%; padding: 10px;" disabled>
+            </div>
+
+            <button type="button" id="freeform-transfer-btn" class="btn btn-secondary" style="width: 100%; padding: 12px; font-weight: bold;" onclick="submitFreeformTransfer()" disabled>📦 Переместить</button>
+        </div>
     </div>
 </div>
 
@@ -563,9 +645,19 @@ async function performShiftSubmit(form, qty) {
         if (producedTextEl) producedTextEl.innerText = producedVal;
         if (remainsTextEl) remainsTextEl.innerText = remainsVal > 0 ? remainsVal : 0;
 
-        // Своё же изменение отражаем в снимке сразу, чтобы фоновый поллинг
+		// Своё же изменение отражаем в снимке сразу, чтобы фоновый поллинг
         // не перерисовал эту карточку зря на следующем тике
-        delete __tasksSnapshot[taskId];
+        // ФИКС БАГА: не удаляем снимок целиком, чтобы не потерять warehouse_stock
+        if (__tasksSnapshot[taskId]) {
+            try {
+                let cachedTask = JSON.parse(__tasksSnapshot[taskId]);
+                cachedTask.qty_produced = producedVal;
+                if (result.status) cachedTask.status = result.status;
+                __tasksSnapshot[taskId] = JSON.stringify(cachedTask);
+            } catch(e) {
+                delete __tasksSnapshot[taskId];
+            }
+        }        
 
         // Если задача закрыта на 100%
         if (result.status === 'COMPLETED') {
@@ -719,9 +811,18 @@ function pickupFromWarehouse(btn) {
         if (!result.success) {
             throw new Error(result.error || 'Не удалось забрать со склада.');
         }
-        // Своё же изменение отражаем в снимке сразу, чтобы фоновый поллинг
-        // не считал это "новым" изменением зря на следующем тике
-        delete __tasksSnapshot[taskId];
+        
+        // ФИКС БАГА: Обновляем кэш вместо его удаления
+        if (__tasksSnapshot[taskId]) {
+            try {
+                let cachedTask = JSON.parse(__tasksSnapshot[taskId]);
+                cachedTask.warehouse_stock = Math.max(0, (cachedTask.warehouse_stock || 0) - qty);
+                __tasksSnapshot[taskId] = JSON.stringify(cachedTask);
+            } catch(e) {
+                delete __tasksSnapshot[taskId];
+            }
+        }
+        
         if (typeof pollMyTasks === 'function') pollMyTasks();
     })
     .catch(err => {
@@ -733,11 +834,10 @@ function pickupFromWarehouse(btn) {
 
 // ==========================================
 // ЖИВОЕ ОБНОВЛЕНИЕ: точечный патч списка задач цеха
-// (вызывается общим поллингом из script.js, когда сервер сообщил, что что-то поменялось)
 // ==========================================
 function pollMyTasks() {
     const container = document.getElementById('tasks-container');
-    if (!container) return; // вкладка "Смена" не отрендерена на этой странице
+    if (!container) return;
 
     fetch('api.php', {
         method: 'POST',
@@ -749,10 +849,23 @@ function pollMyTasks() {
         if (!data.success) return;
 
         const incomingIds = new Set();
-        const availableOrders = {}; // для фильтра по заказу
+        const availableOrders = {}; 
 
         data.tasks.forEach(task => {
             incomingIds.add(task.task_id);
+
+            // ФИКС БАГА: ВОССТАНОВЛЕНИЕ WAREHOUSE_STOCK
+            // Если бэкенд не прислал warehouse_stock для WAITING-задач,
+            // берём последнее известное значение из локального кэша, 
+            // чтобы блок "Взять со склада" не исчезал с экрана.
+            if (task.warehouse_stock === undefined && __tasksSnapshot[task.task_id]) {
+                try {
+                    const cachedTask = JSON.parse(__tasksSnapshot[task.task_id]);
+                    if (cachedTask.warehouse_stock !== undefined) {
+                        task.warehouse_stock = cachedTask.warehouse_stock;
+                    }
+                } catch(e) {}
+            }
 
             if (!availableOrders[task.order_id]) {
                 availableOrders[task.order_id] = { name: task.product_name, count: 0 };
@@ -767,7 +880,6 @@ function pollMyTasks() {
             const existingCard = document.getElementById('task-card-' + task.task_id);
 
             if (!existingCard) {
-                // Новая задача появилась в цеху (например, предыдущий шаг цепочки дал задел)
                 const noTasksAlert = document.getElementById('no-tasks-alert');
                 if (noTasksAlert) noTasksAlert.remove();
                 container.insertAdjacentHTML('afterbegin', renderTaskCardJS(task));
@@ -775,8 +887,6 @@ function pollMyTasks() {
                 return;
             }
 
-            // Не трогаем карточку, если пользователь прямо сейчас вводит в неё количество —
-            // попробуем обновить на следующем тике поллинга
             const activeEl = document.activeElement;
             if (activeEl && existingCard.contains(activeEl)) {
                 return;
@@ -786,7 +896,7 @@ function pollMyTasks() {
             __tasksSnapshot[task.task_id] = signature;
         });
 
-        // Убираем карточки задач, которых больше нет (сданы полностью или ушли из цеха)
+        // Убираем задачи, которых больше нет
         Object.keys(__tasksSnapshot).forEach(taskId => {
             if (!incomingIds.has(taskId)) {
                 delete __tasksSnapshot[taskId];
@@ -855,7 +965,7 @@ function toggleShiftMode(isManualMode) {
         titleEl.textContent = '🏭 Режим: Свободное производство';
         ordersBlock.style.display = 'none';
         manualBlock.style.display = 'block';
-        loadFreeformItems();
+        onFreeformModeChanged(document.getElementById('freeform-mode-select')?.value || 'produce');
     } else {
         titleEl.textContent = '📋 Режим: Заказы производства';
         ordersBlock.style.display = 'block';
@@ -870,15 +980,36 @@ function toggleShiftMode(isManualMode) {
 // на сервере — см. ProductionCore::produceFreeform в erp_core.php).
 // ==========================================
 let __freeformSelected = null; // { folder, item_id }
+let __freeformTransferSelected = null; // { item_id }
 let __freeformItemsLoaded = false;
+let __freeformTransferItemsLoaded = false;
+let __freeformItems = [];
+let __freeformTransferItems = [];
+
+function onFreeformModeChanged(mode) {
+    const produceBlock = document.getElementById('freeform-produce-block');
+    const transferBlock = document.getElementById('freeform-transfer-block');
+
+    if (mode === 'transfer') {
+        produceBlock.style.display = 'none';
+        transferBlock.style.display = 'block';
+        loadFreeformTransferItems();
+    } else {
+        produceBlock.style.display = 'block';
+        transferBlock.style.display = 'none';
+        loadFreeformItems();
+    }
+}
 
 function loadFreeformItems() {
-    const select = document.getElementById('freeform-item-select');
-    if (!select || __freeformItemsLoaded) return;
+    const dropdown = document.getElementById('freeform-item-dropdown');
+    if (!dropdown) return Promise.resolve();
+    if (__freeformItemsLoaded) return Promise.resolve();
 
-    select.innerHTML = '<option value="" selected>-- Загрузка... --</option>';
+    dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Загрузка...</span></button>';
+    dropdown.style.display = 'none';
 
-    fetch('api.php', {
+    return fetch('api.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'get_producible_items' })
@@ -886,35 +1017,213 @@ function loadFreeformItems() {
     .then(res => res.json())
     .then(data => {
         if (!data.success) {
-            select.innerHTML = '<option value="" selected>-- Не удалось загрузить список --</option>';
+            dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Не удалось загрузить список</span></button>';
             return;
         }
         __freeformItemsLoaded = true;
+        __freeformItems = data.items || [];
 
-        if (data.items.length === 0) {
-            select.innerHTML = '<option value="" selected>-- Для вашего цеха нет доступных деталей --</option>';
+        if (__freeformItems.length === 0) {
+            dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Для вашего цеха нет доступных деталей</span></button>';
             return;
         }
 
-        let html = '<option value="" selected>-- Выберите деталь --</option>';
-        data.items.forEach(item => {
-            const value = item.folder + '::' + item.item_id;
-            html += `<option value="${escapeHtmlShift(value)}">${escapeHtmlShift(item.name)} (${escapeHtmlShift(item.folder)})</option>`;
+        dropdown.innerHTML = '';
+        __freeformItems.forEach(item => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = 'custom-autocomplete-option';
+            option.dataset.type = 'produce';
+            option.dataset.itemId = item.item_id;
+            option.dataset.folder = item.folder;
+            option.dataset.name = item.name;
+            option.innerHTML = `<span class="custom-autocomplete-option-title">${escapeHtmlShift(item.name)}</span><div class="custom-autocomplete-option-subtitle">${escapeHtmlShift(item.folder)}</div>`;
+            dropdown.appendChild(option);
         });
-        select.innerHTML = html;
+        dropdown.style.display = 'none';
     })
     .catch(e => {
-        select.innerHTML = '<option value="" selected>-- Ошибка загрузки --</option>';
+        dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Ошибка загрузки</span></button>';
         console.log('Не удалось загрузить список деталей: ', e);
     });
+}
+
+function loadFreeformTransferItems() {
+    const dropdown = document.getElementById('freeform-transfer-item-dropdown');
+    if (!dropdown) return Promise.resolve();
+    if (__freeformTransferItemsLoaded) return Promise.resolve();
+
+    dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Загрузка...</span></button>';
+    dropdown.style.display = 'none';
+
+    return fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_raw_warehouse_items' })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) {
+            dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Не удалось загрузить список</span></button>';
+            return;
+        }
+        __freeformTransferItemsLoaded = true;
+        __freeformTransferItems = data.items || [];
+
+        if (__freeformTransferItems.length === 0) {
+            dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">На складе приёмки нет доступных элементов</span></button>';
+            return;
+        }
+
+        dropdown.innerHTML = '';
+        __freeformTransferItems.forEach(item => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = 'custom-autocomplete-option';
+            option.dataset.type = 'transfer';
+            option.dataset.itemId = item.item_id;
+            option.dataset.name = item.name;
+            option.innerHTML = `<span class="custom-autocomplete-option-title">${escapeHtmlShift(item.name)}</span><div class="custom-autocomplete-option-subtitle">${escapeHtmlShift(item.item_id)} · доступно: ${escapeHtmlShift(Number(item.available_qty || 0))}</div>`;
+            dropdown.appendChild(option);
+        });
+        dropdown.style.display = 'none';
+    })
+    .catch(e => {
+        dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Ошибка загрузки</span></button>';
+        console.log('Не удалось загрузить элементы склада приёмки: ', e);
+    });
+}
+
+function normalizeAutocompleteValue(value) {
+    return String(value || '').trim().toLowerCase();
+}
+
+function renderAutocompleteDropdown(type, query, showAll = false) {
+    const dropdown = type === 'produce'
+        ? document.getElementById('freeform-item-dropdown')
+        : document.getElementById('freeform-transfer-item-dropdown');
+    if (!dropdown) return;
+
+    const items = type === 'produce' ? __freeformItems : __freeformTransferItems;
+    const normalizedQuery = normalizeAutocompleteValue(query);
+
+    if (!normalizedQuery && !showAll) {
+        dropdown.style.display = 'none';
+        return;
+    }
+
+    const filtered = (!normalizedQuery && showAll)
+        ? items.slice()
+        : items.filter(item => {
+            const haystack = `${item.name || ''} ${item.folder || ''} ${item.item_id || ''}`.toLowerCase();
+            return haystack.includes(normalizedQuery);
+        });
+
+    if (filtered.length === 0) {
+        dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Ничего не найдено</span></button>';
+        dropdown.style.display = 'block';
+        return;
+    }
+
+    dropdown.innerHTML = '';
+    filtered.forEach(item => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'custom-autocomplete-option';
+        option.dataset.type = type;
+        option.dataset.itemId = item.item_id;
+        option.dataset.folder = item.folder || '';
+        option.dataset.name = item.name || '';
+        option.innerHTML = type === 'produce'
+            ? `<span class="custom-autocomplete-option-title">${escapeHtmlShift(item.name)}</span><div class="custom-autocomplete-option-subtitle">${escapeHtmlShift(item.folder)}</div>`
+            : `<span class="custom-autocomplete-option-title">${escapeHtmlShift(item.name)}</span><div class="custom-autocomplete-option-subtitle">${escapeHtmlShift(item.item_id)} · доступно: ${escapeHtmlShift(Number(item.available_qty || 0))}</div>`;
+        dropdown.appendChild(option);
+    });
+    dropdown.style.display = 'block';
+}
+
+function onFreeformInputFocus() {
+    const input = document.getElementById('freeform-item-input');
+    const dropdown = document.getElementById('freeform-item-dropdown');
+    if (!input || !dropdown) return;
+
+    if (__freeformItemsLoaded) {
+        renderAutocompleteDropdown('produce', input.value, true);
+        return;
+    }
+
+    dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Загрузка...</span></button>';
+    dropdown.style.display = 'block';
+    loadFreeformItems().then(() => renderAutocompleteDropdown('produce', input.value, true)).catch(() => {
+        dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Ошибка загрузки</span></button>';
+    });
+}
+
+function onTransferInputFocus() {
+    const input = document.getElementById('freeform-transfer-item-input');
+    const dropdown = document.getElementById('freeform-transfer-item-dropdown');
+    if (!input || !dropdown) return;
+
+    if (__freeformTransferItemsLoaded) {
+        renderAutocompleteDropdown('transfer', input.value, true);
+        return;
+    }
+
+    dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Загрузка...</span></button>';
+    dropdown.style.display = 'block';
+    loadFreeformTransferItems().then(() => renderAutocompleteDropdown('transfer', input.value, true)).catch(() => {
+        dropdown.innerHTML = '<button type="button" class="custom-autocomplete-option"><span class="custom-autocomplete-option-title">Ошибка загрузки</span></button>';
+    });
+}
+
+function selectAutocompleteItem(type, item) {
+    const input = type === 'produce'
+        ? document.getElementById('freeform-item-input')
+        : document.getElementById('freeform-transfer-item-input');
+    const dropdown = type === 'produce'
+        ? document.getElementById('freeform-item-dropdown')
+        : document.getElementById('freeform-transfer-item-dropdown');
+
+    if (!input || !dropdown) return;
+
+    if (type === 'produce') {
+        __freeformSelected = { folder: item.folder, item_id: item.item_id };
+        input.value = item.name;
+        onFreeformItemSelected(item.name);
+    } else {
+        __freeformTransferSelected = { item_id: item.item_id };
+        input.value = item.name;
+        onTransferItemSelected(item.name);
+    }
+
+    dropdown.style.display = 'none';
 }
 
 function onFreeformItemSelected(value) {
     const infoBox = document.getElementById('freeform-item-info');
     const qtyInput = document.getElementById('freeform-qty-input');
     const produceBtn = document.getElementById('freeform-produce-btn');
+    const dropdown = document.getElementById('freeform-item-dropdown');
 
     if (!value) {
+        infoBox.style.display = 'none';
+        qtyInput.disabled = true;
+        produceBtn.disabled = true;
+        __freeformSelected = null;
+        if (dropdown) dropdown.style.display = 'none';
+        return;
+    }
+
+    renderAutocompleteDropdown('produce', value);
+
+    const exactMatch = (__freeformItems || []).find(item => {
+        const normalized = normalizeAutocompleteValue(value);
+        return normalizeAutocompleteValue(item.name) === normalized
+            || normalizeAutocompleteValue(`${item.name} (${item.folder})`) === normalized
+            || normalizeAutocompleteValue(`${item.folder}::${item.item_id}`) === normalized;
+    });
+
+    if (!exactMatch) {
         infoBox.style.display = 'none';
         qtyInput.disabled = true;
         produceBtn.disabled = true;
@@ -922,10 +1231,7 @@ function onFreeformItemSelected(value) {
         return;
     }
 
-    const separatorIdx = value.indexOf('::');
-    const folder = value.substring(0, separatorIdx);
-    const itemId = value.substring(separatorIdx + 2);
-    __freeformSelected = { folder, item_id: itemId };
+    __freeformSelected = { folder: exactMatch.folder, item_id: exactMatch.item_id };
 
     infoBox.style.display = 'block';
     infoBox.innerHTML = '⏳ Загрузка информации...';
@@ -935,7 +1241,7 @@ function onFreeformItemSelected(value) {
     fetch('api.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'get_item_production_info', folder: folder, item_id: itemId })
+        body: JSON.stringify({ action: 'get_item_production_info', folder: exactMatch.folder, item_id: exactMatch.item_id })
     })
     .then(res => res.json())
     .then(data => {
@@ -960,6 +1266,74 @@ function onFreeformItemSelected(value) {
 
         qtyInput.disabled = false;
         produceBtn.disabled = false;
+    })
+    .catch(e => {
+        infoBox.innerHTML = `<span style="color:#f87171;">Не удалось загрузить информацию.</span>`;
+        console.log(e);
+    });
+}
+
+function onTransferItemSelected(value) {
+    const infoBox = document.getElementById('freeform-transfer-info');
+    const qtyInput = document.getElementById('freeform-transfer-qty-input');
+    const transferBtn = document.getElementById('freeform-transfer-btn');
+    const dropdown = document.getElementById('freeform-transfer-item-dropdown');
+
+    if (!value) {
+        infoBox.style.display = 'none';
+        qtyInput.disabled = true;
+        transferBtn.disabled = true;
+        __freeformTransferSelected = null;
+        if (dropdown) dropdown.style.display = 'none';
+        return;
+    }
+
+    renderAutocompleteDropdown('transfer', value);
+
+    const selectedItem = (__freeformTransferItems || []).find(item => {
+        const normalizedValue = normalizeAutocompleteValue(value);
+        return normalizeAutocompleteValue(item.name) === normalizedValue || normalizeAutocompleteValue(item.item_id) === normalizedValue;
+    });
+
+    if (!selectedItem) {
+        infoBox.style.display = 'none';
+        qtyInput.disabled = true;
+        transferBtn.disabled = true;
+        __freeformTransferSelected = null;
+        return;
+    }
+
+    __freeformTransferSelected = { item_id: selectedItem.item_id };
+    infoBox.style.display = 'block';
+    infoBox.innerHTML = '⏳ Загрузка информации...';
+    qtyInput.disabled = true;
+    transferBtn.disabled = true;
+
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_raw_warehouse_items' })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) {
+            infoBox.innerHTML = `<span style="color:#f87171;">${escapeHtmlShift(data.error || 'Ошибка загрузки.')}</span>`;
+            return;
+        }
+
+        const refreshedItem = (data.items || []).find(item => item.item_id === selectedItem.item_id);
+        if (!refreshedItem) {
+            infoBox.innerHTML = '<span style="color:#f87171;">Элемент не найден.</span>';
+            return;
+        }
+
+        infoBox.innerHTML = `
+            <div style="margin-bottom:6px;"><strong>Элемент:</strong> ${escapeHtmlShift(refreshedItem.name)}</div>
+            <div><strong>Доступно на складе приёмки:</strong> ${refreshedItem.available_qty} шт.</div>
+        `;
+
+        qtyInput.disabled = false;
+        transferBtn.disabled = false;
     })
     .catch(e => {
         infoBox.innerHTML = `<span style="color:#f87171;">Не удалось загрузить информацию.</span>`;
@@ -1016,4 +1390,92 @@ function submitFreeformProduce() {
         produceBtn.innerText = nativeText;
     });
 }
+
+function submitFreeformTransfer() {
+    if (!__freeformTransferSelected) return;
+
+    const qtyInput = document.getElementById('freeform-transfer-qty-input');
+    const qty = parseFloat(qtyInput.value);
+
+    if (isNaN(qty) || qty <= 0) {
+        alert('Укажите корректное количество.');
+        return;
+    }
+
+    const transferBtn = document.getElementById('freeform-transfer-btn');
+    transferBtn.disabled = true;
+    const nativeText = transferBtn.innerText;
+    transferBtn.innerText = '⏳ Перемещение...';
+
+    fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'transfer_to_workshop',
+            item_id: __freeformTransferSelected.item_id,
+            qty: qty
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (!data.success) {
+            throw new Error(data.error || 'Не удалось выполнить перемещение.');
+        }
+        transferBtn.style.backgroundColor = '#2563eb';
+        transferBtn.innerText = '✓ Перемещено!';
+
+        onTransferItemSelected(__freeformTransferSelected.item_id);
+
+        setTimeout(() => {
+            transferBtn.disabled = false;
+            transferBtn.style.backgroundColor = '';
+            transferBtn.innerText = nativeText;
+        }, 1500);
+    })
+    .catch(err => {
+        alert(err.message);
+        transferBtn.disabled = false;
+        transferBtn.innerText = nativeText;
+    });
+}
+document.addEventListener('mousedown', (e) => {
+    const option = e.target.closest('.custom-autocomplete-option');
+    if (option) {
+        e.preventDefault();
+    }
+});
+
+document.addEventListener('click', (e) => {
+    const option = e.target.closest('.custom-autocomplete-option');
+    const isInputClick = e.target.closest('#freeform-item-input, #freeform-transfer-item-input');
+    const isDropdownClick = e.target.closest('.custom-autocomplete-dropdown');
+
+    if (!option && !isInputClick && !isDropdownClick) {
+        document.querySelectorAll('.custom-autocomplete-dropdown').forEach(dropdown => {
+            dropdown.style.display = 'none';
+        });
+        return;
+    }
+
+    if (!option) {
+        return;
+    }
+
+    const type = option.dataset.type;
+    const itemId = option.dataset.itemId;
+    const name = option.dataset.name;
+    const folder = option.dataset.folder || '';
+
+    if (type === 'produce') {
+        const selectedItem = (__freeformItems || []).find(item => item.item_id === itemId && item.folder === folder);
+        if (selectedItem) {
+            selectAutocompleteItem('produce', selectedItem);
+        }
+    } else {
+        const selectedItem = (__freeformTransferItems || []).find(item => item.item_id === itemId);
+        if (selectedItem) {
+            selectAutocompleteItem('transfer', selectedItem);
+        }
+    }
+});
 </script>

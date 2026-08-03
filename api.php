@@ -419,6 +419,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
             exit;
         }
 
+        // Список элементов со склада приёмки, доступных для ручного перемещения
+        // в текущий цеховой склад.
+        if ($action === 'get_raw_warehouse_items') {
+            $workshopsMap = ProductionCore::loadWorkshopsRegistryStatic();
+            $rawDb = $workshopsMap[ProductionCore::RAW_WAREHOUSE_ID]['db'] ?? null;
+            if ($rawDb === null) {
+                throw new Exception("Склад приёмки не настроен.");
+            }
+
+            $rawItems = json_read_locked(__DIR__ . '/' . ltrim($rawDb, '/'), []);
+            $items = [];
+            foreach ($rawItems as $node) {
+                $itemId = $node['id'] ?? null;
+                if ($itemId === null) continue;
+                $items[] = [
+                    'item_id' => $itemId,
+                    'name' => $node['name'] ?? $itemId,
+                    'available_qty' => (float)($node['qty'] ?? 0)
+                ];
+            }
+
+            usort($items, function($a, $b) {
+                return strcmp($a['name'], $b['name']);
+            });
+
+            echo json_encode(['success' => true, 'items' => $items]);
+            exit;
+        }
+
+        // Ручное перемещение позиции со склада приёмки в склад текущего цеха.
+        if ($action === 'transfer_to_workshop') {
+            if (empty($data['item_id']) || !isset($data['qty'])) {
+                throw new Exception("Не указаны параметры перемещения.");
+            }
+
+            $userWs = (int)($_SESSION['user']['current_workshop'] ?? 0);
+            $workshopsMap = ProductionCore::loadWorkshopsRegistryStatic();
+            if (!isset($workshopsMap[$userWs]['db'])) {
+                throw new Exception("Для вашего цеха не настроен склад.");
+            }
+
+            $rawDb = $workshopsMap[ProductionCore::RAW_WAREHOUSE_ID]['db'] ?? null;
+            $workshopDb = $workshopsMap[$userWs]['db'] ?? null;
+            if ($rawDb === null || $workshopDb === null) {
+                throw new Exception("Склады не настроены.");
+            }
+
+            $itemId = $data['item_id'];
+            $qty = (float)$data['qty'];
+            if ($qty <= 0) {
+                throw new Exception("Количество должно быть больше нуля.");
+            }
+
+            $rawStock = json_read_locked(__DIR__ . '/' . ltrim($rawDb, '/'), []);
+            $itemName = $itemId;
+            $availableQty = 0.0;
+            foreach ($rawStock as $node) {
+                if (($node['id'] ?? null) === $itemId) {
+                    $itemName = $node['name'] ?? $itemId;
+                    $availableQty = (float)($node['qty'] ?? 0);
+                    break;
+                }
+            }
+
+            if ($availableQty < $qty - 0.0001) {
+                throw new Exception("На складе приёмки недостаточно остатков: доступно " . round($availableQty, 2) . ".");
+            }
+
+            ProductionCore::transferRawItemToWorkshopStock($rawDb, $workshopDb, $itemId, $qty, $itemName);
+
+            echo json_encode(['success' => true, 'item_name' => $itemName, 'qty' => $qty]);
+            exit;
+        }
+
         // Сама операция производства: пересчитываем норму расхода на введённое
         // количество и атомарно списываем/приходуем на складе цеха (см.
         // ProductionCore::produceFreeform).
