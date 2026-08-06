@@ -2,14 +2,14 @@
     {
         "id": "raw_PSPENOPL",
         "name": "Пенопласт 20 мм (сырой)",
-        "qty": 102,
+        "qty": 92,
         "qty_free": 0,
         "manufacturer": "лоывриал"
     },
     {
         "id": "raw_carton",
         "name": "Картон 3мм (сырой)",
-        "qty": 358,
+        "qty": 348,
         "qty_free": 0,
         "manufacturer": "asd"
     },

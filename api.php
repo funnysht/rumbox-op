@@ -102,6 +102,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['get_order_status'])) {
         foreach (($order['tasks'] ?? []) as $tid => $t) {
             $order['tasks'][$tid]['available_qty'] = ProductionCore::getEffectiveAvailableQty($order, $t);
         }
+        // НОВОЕ: Считаем суммарное время для одиночного запроса статуса
+        $order['time_metrics'] = ProductionCore::calculateOrderTimes($order);
         echo json_encode(['success' => true, 'order' => $order]);
         exit;
     } catch (Exception $e) {
@@ -144,6 +146,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SERVER['CONTENT_TYPE']) && 
                         foreach (($o['tasks'] ?? []) as $tid => $t) {
                             $o['tasks'][$tid]['available_qty'] = ProductionCore::getEffectiveAvailableQty($o, $t);
                         }
+                        // НОВОЕ: Считаем суммарное время графа и добавляем в объект заказа
+                        $o['time_metrics'] = ProductionCore::calculateOrderTimes($o);
                         $allOrders[] = $o;
                     }
                 }

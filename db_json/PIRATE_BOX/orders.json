@@ -94,7 +94,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "READY"
             },
             "TASK_RAW_PSPENOPL_4": {
                 "task_id": "TASK_RAW_PSPENOPL_4",
@@ -103,7 +103,7 @@
                 "output_item_id": "raw_PSPENOPL",
                 "output_item_name": "Пенопласт 20 мм (сырой)",
                 "qty_to_produce": 30,
-                "qty_produced": 0,
+                "qty_produced": 10,
                 "output_ratio": 1,
                 "execution_time": 1,
                 "depends_on": [],
@@ -152,7 +152,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "READY"
             },
             "TASK_ASSEMBLY_PSPENOPL3_1": {
                 "task_id": "TASK_ASSEMBLY_PSPENOPL3_1",
@@ -196,7 +196,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "READY"
             },
             "TASK_ASSEMBLY_PIRATSHIP_1": {
                 "task_id": "TASK_ASSEMBLY_PIRATSHIP_1",
@@ -254,7 +254,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "READY"
             },
             "TASK_LASER_PSHANDLE_4": {
                 "task_id": "TASK_LASER_PSHANDLE_4",
@@ -263,7 +263,7 @@
                 "output_item_id": "laser_PSHANDLE",
                 "output_item_name": "PSHANDLE (лазер)",
                 "qty_to_produce": 10,
-                "qty_produced": 0,
+                "qty_produced": 10,
                 "output_ratio": 1,
                 "execution_time": 2,
                 "depends_on": [
@@ -276,7 +276,7 @@
                         "total_qty": 10
                     }
                 ],
-                "status": "WAITING"
+                "status": "COMPLETED"
             },
             "TASK_RAW_CARTON_4": {
                 "task_id": "TASK_RAW_CARTON_4",
@@ -285,12 +285,12 @@
                 "output_item_id": "raw_carton",
                 "output_item_name": "Картон 3мм (сырой)",
                 "qty_to_produce": 10,
-                "qty_produced": 0,
+                "qty_produced": 10,
                 "output_ratio": 1,
                 "execution_time": 1,
                 "depends_on": [],
                 "inputs": [],
-                "status": "READY"
+                "status": "COMPLETED"
             }
         },
         "deadline": "2026-08-03"

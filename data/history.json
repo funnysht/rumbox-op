@@ -1477,5 +1477,41 @@
         "item": "PSPENOPL2 (лазер)",
         "qty": 10,
         "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-06 16:46:43",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A710FF69E265",
+        "item": "Картон 3мм (сырой)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-08-06 16:46:50",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A710FF69E265",
+        "item": "PSHANDLE (лазер)",
+        "qty": 10,
+        "type": "production"
+    },
+    {
+        "time": "2026-08-06 16:47:05",
+        "user": "Наташа",
+        "workshop": 4,
+        "order_id": "ORD-6A710FF69E265",
+        "item": "PSPENOPL3 (лазер)",
+        "qty": 10,
+        "type": "warehouse_pickup"
+    },
+    {
+        "time": "2026-08-06 16:47:57",
+        "user": "Наташа",
+        "workshop": "4",
+        "order_id": "ORD-6A710FF69E265",
+        "item": "Пенопласт 20 мм (сырой)",
+        "qty": 10,
+        "type": "production"
     }
 ]

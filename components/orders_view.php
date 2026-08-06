@@ -439,8 +439,65 @@ function pollGlobalOrders() {
     .catch(e => console.log("Фоновый поллинг заказов: ", e));
 }
 
+// Функция форматирования оставшегося времени
+function formatRemainingTime(minutes) {
+    if (!minutes || minutes <= 0) return "0 минут";
+    const days = Math.floor(minutes / (24 * 60));
+    const hours = Math.floor((minutes % (24 * 60)) / 60);
+    const mins = Math.floor(minutes % 60);
+
+    const pluralize = (n, forms) => {
+        let n10 = n % 10, n100 = n % 100;
+        if (n100 > 10 && n100 < 20) return forms[2];
+        if (n10 > 1 && n10 < 5) return forms[1];
+        if (n10 === 1) return forms[0];
+        return forms[2];
+    };
+
+    let res = [];
+    if (days > 0) res.push(`${days} ${pluralize(days, ['день', 'дня', 'дней'])}`);
+    if (hours > 0) res.push(`${hours} ${pluralize(hours, ['час', 'часа', 'часов'])}`);
+    if (mins > 0 || res.length === 0) res.push(`${mins} ${pluralize(mins, ['минута', 'минуты', 'минут'])}`);
+
+    return res.join(' ');
+}
+
 function renderOrderCardJS(order, workshopsMap) {
-    let deadlineBadge = order.deadline ? `<br class="mobile-break" style="display:none;"><span class="order-deadline-badge">⏳ Дедлайн: ${escapeHtml(order.deadline)}</span>` : '';
+    // --- НОВЫЙ БЛОК: Расчет времени и статуса дедлайна ---
+    let remainingMinutes = (order.time_metrics && order.time_metrics.remaining_time) ? parseFloat(order.time_metrics.remaining_time) : 0;
+    let formattedTimeString = formatRemainingTime(remainingMinutes);
+    
+    let deadlineBadge = '';
+    if (order.deadline) {
+        const now = new Date();
+        // Прибавляем оставшиеся минуты к текущему времени
+        const estimatedCompletionTime = new Date(now.getTime() + remainingMinutes * 60000);
+        
+        // Берем дедлайн и ставим ему конец дня (23:59:59), чтобы не показывало опоздание утром в день сдачи
+        const targetDeadline = new Date(order.deadline);
+        targetDeadline.setHours(23, 59, 59, 999); 
+
+        let statusHtml = '';
+        if (estimatedCompletionTime <= targetDeadline) {
+            statusHtml = `<span style="background-color: #064e3b; color: #4ade80; border: 1px solid #059669; padding: 2px 8px; border-radius: 12px; font-size: 11px; margin-left: 10px; font-weight: bold; vertical-align: middle;">✅ Успеваем</span>`;
+        } else {
+            statusHtml = `<span style="background-color: #7f1d1d; color: #f87171; border: 1px solid #991b1b; padding: 2px 8px; border-radius: 12px; font-size: 11px; margin-left: 10px; font-weight: bold; vertical-align: middle;">⚠️ Опоздание</span>`;
+        }
+
+        deadlineBadge = `
+            <br class="mobile-break" style="display:none;">
+            <span class="order-deadline-badge" style="vertical-align: middle;">⏳ Дедлайн: ${escapeHtml(order.deadline)}</span>
+            ${statusHtml}
+            <div style="font-size: 12px; color: #a1a1aa; margin-top: 8px;">
+                Остаток трудоемкости: <strong style="color: #fbbf24;">${formattedTimeString}</strong>
+            </div>`;
+    } else {
+        deadlineBadge = `
+            <div style="font-size: 12px; color: #a1a1aa; margin-top: 8px;">
+                Остаток трудоемкости: <strong style="color: #fbbf24;">${formattedTimeString}</strong>
+            </div>`;
+    }
+    // --- КОНЕЦ НОВОГО БЛОКА ---
     
     let tasksHtml = '';
     // Поддержка как ассоциативных массивов, так и списков тасок

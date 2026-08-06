@@ -1305,4 +1305,42 @@ class ProductionCore {
             }
         }
     }
+    /**
+     * ==========================================
+     * РАСЧЕТ ВРЕМЕНИ ПРОИЗВОДСТВА ПО ЗАКАЗУ
+     * ==========================================
+     * Вычисляет общую и оставшуюся трудоемкость (сумму времени всех задач).
+     * Предполагается, что execution_time задан в минутах.
+     */
+    public static function calculateOrderTimes(array $order): array {
+        $totalTime = 0.0;
+        $remainingTime = 0.0;
+
+        foreach (($order['tasks'] ?? []) as $task) {
+            // Если задача не производственная (например, RAW_MATERIAL), пропускаем
+            if (!isset($task['execution_time'])) continue;
+
+            $execTime = (float)$task['execution_time'];
+            $ratio = (float)($task['output_ratio'] ?? 1.0);
+            if ($ratio <= 0) $ratio = 1.0;
+
+            $qtyTotal = (float)($task['qty_to_produce'] ?? 0);
+            $qtyProduced = (float)($task['qty_produced'] ?? 0);
+            
+            // Вычисляем сколько осталось произвести (не уходя в минус)
+            $qtyRemaining = max(0.0, $qtyTotal - $qtyProduced);
+
+            // Количество операций (как в accumulateDemand)
+            $opsTotal = $qtyTotal / $ratio;
+            $opsRemaining = $qtyRemaining / $ratio;
+
+            $totalTime += $opsTotal * $execTime;
+            $remainingTime += $opsRemaining * $execTime;
+        }
+
+        return [
+            'total_time' => $totalTime,
+            'remaining_time' => $remainingTime
+        ];
+    }
 }

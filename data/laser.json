@@ -2,14 +2,14 @@
     {
         "id": "raw_PSPENOPL",
         "name": "Пенопласт 20 мм (сырой)",
-        "qty": 115,
+        "qty": 125,
         "qty_free": 64
     },
     {
         "id": "laser_PSPENOPL3",
         "name": "PSPENOPL3 (лазер)",
         "qty": 0,
-        "qty_free": 10
+        "qty_free": 0
     },
     {
         "id": "laser_PSPENOPL2",
